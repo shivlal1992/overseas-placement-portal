@@ -66,6 +66,13 @@
   if (!empty($c->languages_known)) {
       $langsCount = count(array_filter(preg_split('/[,;|]/', $c->languages_known)));
   }
+
+  // 🔐 Only the candidate themself (owner) can edit & see quick links
+  $viewer  = auth()->user();
+  $isOwner = $viewer
+          && $c
+          && (int)$viewer->id === (int)$c->id
+          && in_array($viewer->role, ['user','candidate'], true);
 @endphp
 
 <div class="surface">
@@ -104,9 +111,6 @@
               <p class="text-xs text-white/80 mt-1">Last updated: {{ $c?->updated_at ? $c->updated_at->diffForHumans() : 'N/A' }}</p>
             </div>
           </div>
-
-         
-      
 
         </div>
       </div>
@@ -239,11 +243,32 @@
           </ul>
           <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <a href="{{ route('candidates.resume.preview') }}" class="link-neo">Preview Resume</a>
-            <a href="{{ route('candidates.profile.edit') }}" class="btn-neo">
-              <i class="bi bi-pencil-square me-1"></i> Edit Profile
-            </a>
+
+            {{-- ✏️ Edit button visible only to owner --}}
+            @if($isOwner)
+              <a href="{{ route('candidates.profile.edit') }}" class="btn-neo">
+                <i class="bi bi-pencil-square me-1"></i> Edit Profile
+              </a>
+            @endif
           </div>
         </div>
+
+        {{-- Quick actions (candidate-only) --}}
+        @if($isOwner)
+          <div class="fx-card p-6 shadow-sm">
+            <h3 class="font-bold text-slate-900 mb-3 flex items-center gap-2">
+              <i class="bi bi-lightning-charge"></i> Quick Actions
+            </h3>
+            <div class="flex flex-col gap-3">
+              <a href="{{ route('jobs.browse') }}" class="btn-neo-outline">
+                <i class="bi bi-search me-2"></i> Browse Jobs
+              </a>
+              <a href="{{ route('candidates.profile') }}" class="btn-neo-outline">
+                <i class="bi bi-person-badge me-2"></i> View Profile
+              </a>
+            </div>
+          </div>
+        @endif
 
         {{-- Documents (kept handy) --}}
         <div class="fx-card p-6 shadow-sm">
@@ -281,25 +306,9 @@
           </div>
         </div>
 
-        {{-- Quick actions --}}
-        <div class="fx-card p-6 shadow-sm">
-          <h3 class="font-bold text-slate-900 mb-3 flex items-center gap-2">
-            <i class="bi bi-lightning-charge"></i> Quick Actions
-          </h3>
-          <div class="flex flex-col gap-3">
-            <a href="{{ route('jobs.browse') }}" class="btn-neo-outline">
-              <i class="bi bi-search me-2"></i> Browse Jobs
-            </a>
-            <a href="{{ route('candidates.profile') }}" class="btn-neo-outline">
-              <i class="bi bi-person-badge me-2"></i> View Profile
-            </a>
-          </div>
-        </div>
-
       </aside>
     </section>
 
   </div>
 </div>
 @endsection
-   

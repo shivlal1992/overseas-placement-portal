@@ -1,3 +1,4 @@
+
 @extends('layouts.app')
 
 @push('styles')
@@ -37,6 +38,12 @@
   }
   .tag{ display:inline-flex; align-items:center; gap:.25rem; background:#f1f5f9; color:#334155;
     border-radius:9999px; padding:.25rem .55rem; font-size:11px;
+  }
+
+  /* Applied (disabled) CTA */
+  .btn-applied{
+    background:#e2e8f0; color:#475569; border:1px solid #cbd5e1;
+    cursor:not-allowed; opacity:.95;
   }
 </style>
 @endpush
@@ -175,10 +182,21 @@
     @endif
   </div>
 
+  {{-- Fast lookup for already-applied jobs (no route/logic changes) --}}
+  @php
+    /** If controller already sent $appliedJobIds, use it; else do a light lookup here. */
+    $appliedJobIds = $appliedJobIds
+        ?? (auth()->check()
+            ? \App\Models\JobApplication::where('user_id', auth()->id())->pluck('job_id')->all()
+            : []);
+    $appliedLookup = array_fill_keys($appliedJobIds, true);
+  @endphp
+
   {{-- RESULTS --}}
   @if($jobs->count())
     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
       @foreach($jobs as $job)
+        @php $already = auth()->check() && isset($appliedLookup[$job->id]); @endphp
         <article class="job-card p-5 group">
           <div class="flex items-start gap-3">
             <div class="logo-dot shrink-0">{{ strtoupper(substr($job->company_name ?? 'C',0,2)) }}</div>
@@ -227,9 +245,16 @@
 
           <div class="mt-5 flex items-center justify-between">
             <a href="{{ route('jobs.browse', $job->id) }}" class="text-sm font-semibold text-indigo-700 hover:text-indigo-800">View details</a>
-            <a href="{{ route('jobs.apply.form', $job->id) }}" class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 font-semibold text-white bg-slate-900 hover:bg-slate-800 shadow">
-              Apply Now <span aria-hidden>→</span>
-            </a>
+
+            @if($already)
+              <span class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 font-semibold btn-applied" title="You already applied to this job">
+                <i class="fa fa-check"></i> Applied
+              </span>
+            @else
+              <a href="{{ route('jobs.apply.form', $job->id) }}" class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 font-semibold text-white bg-slate-900 hover:bg-slate-800 shadow">
+                Apply Now <span aria-hidden>→</span>
+              </a>
+            @endif
           </div>
         </article>
       @endforeach
@@ -286,3 +311,5 @@
   @endif
 </div>
 @endsection
+
+  

@@ -1,0 +1,265 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\User;
+use App\Models\InterviewRequest;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Carbon\Carbon;
+use App\Models\Recruiter; // << Add this line
+
+class AdminController extends Controller
+{
+    public function dashboard()
+    {
+        // ----- Month windows (for trend %)
+        $now    = Carbon::now();
+        $start  = (clone $now)->startOfMonth();
+        $end    = (clone $now)->endOfMonth();
+        $pStart = (clone $start)->subMonth();
+        $pEnd   = (clone $end)->subMonth();
+
+        // Count helper (guards missing created_at)
+        $countMonth = function (string $table, \Closure $filter, Carbon $from, Carbon $to) {
+            $q = DB::table($table);
+            $filter($q);
+            if (Schema::hasColumn($table, 'created_at')) {
+                $q->whereBetween('created_at', [$from, $to]);
+            } else {
+                return null;
+            }
+            return (int) $q->count();
+        };
+
+        // % change helper
+        $pct = function (?int $curr, ?int $prev): ?float {
+            if ($curr === null || $prev === null) return null;
+            if ($prev === 0) return $curr > 0 ? 100.0 : 0.0;
+            return (($curr - $prev) / $prev) * 100.0;
+        };
+
+        // ===== CANDIDATES =====
+        $totalCandidates = User::whereIn('role', ['user','candidate'])->count();
+        $newUsersCurr = $countMonth('users', fn($q) => $q->whereIn('role',['user','candidate']), $start, $end);
+        $newUsersPrev = $countMonth('users', fn($q) => $q->whereIn('role',['user','candidate']), $pStart, $pEnd);
+        $candDeltaPct = $pct($newUsersCurr, $newUsersPrev);
+
+        // ===== ACTIVE JOBS =====
+        $activeJobsTotal = DB::table('job_posts')
+            ->when(Schema::hasColumn('job_posts','status'), fn($q) => $q->where('status','active'))
+            ->count();
+
+        $jobFilter = function ($q) {
+            if (Schema::hasColumn('job_posts','status')) $q->where('status','active');
+        };
+        $newActiveCurr = $countMonth('job_posts', $jobFilter, $start, $end);
+        $newActivePrev = $countMonth('job_posts', $jobFilter, $pStart, $pEnd);
+        $jobsDeltaPct  = $pct($newActiveCurr, $newActivePrev);
+
+        // ===== PLACEMENTS =====
+        $placementsTotal = DB::table('job_applications')
+            ->when(
+                Schema::hasColumn('job_applications','status'),
+                fn($q) => $q->whereIn('status',['hired','selected','placed']),
+                fn($q) => $q->whereRaw('1=0')
+            )->count();
+
+        $placeFilter = function ($q) {
+            if (Schema::hasColumn('job_applications','status')) {
+                $q->whereIn('status',['hired','selected','placed']);
+            } else {
+                $q->whereRaw('1=0');
+            }
+        };
+        $placeCurr = $countMonth('job_applications', $placeFilter, $start, $end);
+        $placePrev = $countMonth('job_applications', $placeFilter, $pStart, $pEnd);
+        $placeDeltaPct = $pct($placeCurr, $placePrev);
+
+        // ===== ACTIVE AGENTS =====
+        if (Schema::hasTable('recruiters')) {
+            $agentsTotal = DB::table('recruiters')
+                ->when(Schema::hasColumn('recruiters','status'), fn($q) => $q->where('status','active'))
+                ->when(!Schema::hasColumn('recruiters','status') && Schema::hasColumn('recruiters','is_verified'),
+                       fn($q) => $q->where('is_verified',1))
+                ->count();
+
+            $agentFilter = function ($q) {
+                if (Schema::hasColumn('recruiters','status'))           $q->where('status','active');
+                elseif (Schema::hasColumn('recruiters','is_verified'))  $q->where('is_verified',1);
+            };
+            $agentsCurr = $countMonth('recruiters', $agentFilter, $start, $end);
+            $agentsPrev = $countMonth('recruiters', $agentFilter, $pStart, $pEnd);
+            $agentsDeltaPct = $pct($agentsCurr, $agentsPrev);
+        } else {
+            $agentsTotal = User::where('role','recruiter')->count();
+            $agentsCurr  = $countMonth('users', fn($q) => $q->where('role','recruiter'), $start, $end);
+            $agentsPrev  = $countMonth('users', fn($q) => $q->where('role','recruiter'), $pStart, $pEnd);
+            $agentsDeltaPct = $pct($agentsCurr, $agentsPrev);
+        }
+
+        $metrics = [
+            'totalCandidates' => $totalCandidates,
+            'activeJobs'      => $activeJobsTotal,
+            'placements'      => $placementsTotal,
+            'activeAgents'    => $agentsTotal,
+            'trends' => [
+                'candidates' => $candDeltaPct,
+                'jobs'       => $jobsDeltaPct,
+                'placements' => $placeDeltaPct,
+                'agents'     => $agentsDeltaPct,
+            ],
+        ];
+
+        // ===== Most In-Demand Skills (label + cnt; GROUP BY safe) =====
+        $skillRows = DB::table('users')
+            ->selectRaw('LOWER(TRIM(preferred_job_role)) AS label, COUNT(*) AS cnt')
+            ->whereIn('role', ['user','candidate'])
+            ->whereNotNull('preferred_job_role')
+            ->whereRaw("preferred_job_role <> ''")
+            ->groupByRaw('LOWER(TRIM(preferred_job_role))')
+            ->orderByDesc('cnt')
+            ->limit(8)
+            ->get();
+
+        // ===== Candidate Distribution by District (subquery; GROUP BY safe) =====
+        $sub = DB::table('users')
+            ->selectRaw("COALESCE(NULLIF(TRIM(district), ''), 'Others') AS d")
+            ->whereIn('role', ['user','candidate']);
+
+        $districtRows = DB::query()
+            ->fromSub($sub, 't')
+            ->selectRaw('d AS district, COUNT(*) AS cnt')
+            ->groupBy('d')
+            ->orderByDesc('cnt')
+            ->limit(5)
+            ->get();
+
+        return view('admin.dashboard', [
+            'metrics'      => $metrics,
+            'districtRows' => $districtRows, // matches Blade
+            'skillRows'    => $skillRows,    // matches Blade
+        ]);
+    }
+
+    public function showRegisterForm()
+    {
+        return view('admin.register');
+    }
+
+    public function register(Request $request)
+    {
+        $request->validate([
+            'first_name'             => 'required|string|max:100',
+            'middle_name'            => 'nullable|string|max:100',
+            'last_name'              => 'required|string|max:100',
+            'email'                  => 'required|email|unique:users,email',
+            'mobile_number'          => 'required|string|max:15',
+            'correspondence_address' => 'required|string|max:255',
+            'permanent_address'      => 'required|string|max:255',
+            'date_of_birth'          => 'required|date',
+            'password'               => 'required|string|min:6|confirmed',
+        ]);
+
+        $admin = User::create([
+            'first_name'                       => $request->first_name,
+            'middle_name'                      => $request->middle_name,
+            'last_name'                        => $request->last_name,
+            'email'                            => $request->email,
+            'mobile_number'                    => $request->mobile_number,
+            'address_of_candidate'             => $request->permanent_address,
+            'detail_address_for_communication' => $request->correspondence_address,
+            'date_of_birth'                    => $request->date_of_birth,
+            'role'                             => 'admin',
+            'password'                         => Hash::make($request->password),
+        ]);
+
+        auth()->login($admin);
+
+        return redirect()->route('admin.dashboard')->with('success', 'Admin registered successfully.');
+    }
+
+    public function verifyAgents()
+{
+    $recruiters = Recruiter::where('status', 'pending')->get();
+    return view('admin.verify-agents', compact('recruiters'));
+}
+
+public function approveAgent($id)
+{
+    $recruiter = Recruiter::findOrFail($id);
+    $recruiter->update(['status' => 'approved']);
+
+    return back()->with('success', 'Recruiter approved successfully.');
+}
+
+public function rejectAgent($id)
+{
+    $recruiter = Recruiter::findOrFail($id);
+    $recruiter->update(['status' => 'rejected']);
+
+    return back()->with('success', 'Recruiter rejected.');
+}
+
+
+public function interviewRequestsIndex(\Illuminate\Http\Request $request)
+{
+    $term = trim((string) $request->query('q', ''));
+
+    $q = \App\Models\InterviewRequest::query()
+        ->latestFirst()
+        ->with([
+            'recruiter:id,agency_name',
+            'jobPost:id,job_title',  // ← use jobPost, not job
+        ]);
+
+    if ($term !== '') {
+        $q->search($term); // your scope on recruiter (agency name / id)
+    }
+
+    // (optional) filter by job
+    if ($request->filled('job_id')) {
+        $q->where('job_post_id', (int) $request->job_id);
+    }
+
+    // (optional) filter by status
+    if ($request->filled('status')) {
+        $q->where('status', $request->status);
+    }
+
+    $requests = $q->paginate(20)->appends($request->query());
+
+    return view('admin.interviews.index', compact('requests', 'term'));
+}
+
+public function interviewApprove(\App\Models\InterviewRequest $interviewRequest)
+{
+    // mark approved using existing columns
+    $interviewRequest->status         = 'approved';
+    $interviewRequest->approved_at    = now();
+    $interviewRequest->approved_by    = auth()->id();
+    $interviewRequest->rejection_reason = null; // clear any previous reason
+    $interviewRequest->save();
+
+    return back()->with('status', 'Interview request approved.');
+}
+
+public function interviewReject(
+    \Illuminate\Http\Request $request,
+    \App\Models\InterviewRequest $interviewRequest
+) {
+    $reason = trim((string) $request->input('reason', ''));
+
+    // mark rejected using existing columns
+    $interviewRequest->status            = 'rejected';
+    $interviewRequest->approved_at       = null;
+    $interviewRequest->approved_by       = null;
+    $interviewRequest->rejection_reason  = $reason ?: null;
+    $interviewRequest->save();
+
+    return back()->with('status', 'Interview request rejected.');
+}
+
+}

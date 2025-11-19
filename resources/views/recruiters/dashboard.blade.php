@@ -156,10 +156,10 @@
 
     {{-- Search form --}}
     <form
-        id="aiSearchForm"
-        class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end mb-4"
-        data-url="{{ route('recruiters.aiCandidates.json', [], false) ?? '/recruiters/ai-candidates/json' }}"
-        method="GET"
+      id="aiSearchForm"
+  class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end mb-4"
+  data-url="{{ url('recruiters/ai-candidates/json') }}"
+  method="GET"
     >
         <div class="relative">
             <label class="text-xs text-gray-500 ml-2">Job Title/Skills</label>
@@ -176,14 +176,24 @@
                 <option value="5+">5+ years</option>
             </select>
         </div>
+        
+        <div class="relative">
+  <label class="text-xs text-gray-500 ml-2">Gender</label>
+  <select id="genderFilter" name="gender" class="mt-1 w-full rounded-full border px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-100">
+    <option value="">Any</option>
+    <option value="male">Male</option>
+    <option value="female">Female</option>
+    <option value="other">Other</option>
+  </select>
+</div>
 
         <div class="relative">
             <label class="text-xs text-gray-500 ml-2">Preferred Country</label>
             <select id="countryFilter" name="country" class="mt-1 w-full rounded-full border px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-100">
                 <option value="">Any Country</option>
-                <option>Canada</option>
-                <option>USA</option>
-                <option>UAE</option>
+@foreach(config('countries') as $code => $label)
+  <option value="{{ $code }}">{{ $label }}</option>
+@endforeach
             </select>
         </div>
 
@@ -244,6 +254,43 @@
     const SHORTLISTED_URL = @json($shortlistedUrl);
     window.SHORTLIST_URL = SHORTLIST_URL; // ← make available globally
 
+    // --- Persist/restore last AI search ---
+function restoreAiResults() {
+  try {
+    const params = JSON.parse(sessionStorage.getItem('aiParams') || '{}');
+    const rows   = JSON.parse(sessionStorage.getItem('aiResults') || '[]');
+
+    if (!rows.length) return;
+
+    // Refill form fields if present
+    const skills = document.getElementById('skillsQuery');
+    const exp    = document.getElementById('expFilter');
+    const gender = document.getElementById('genderFilter');
+    const country= document.getElementById('countryFilter');
+    const jobSel = document.getElementById('jobSelect');
+
+    if (skills && 'q' in params) skills.value = params.q || '';
+    if (exp && 'exp' in params) exp.value = params.exp || '';
+    if (gender && 'gender' in params) gender.value = params.gender || '';
+    if (country && 'country' in params) country.value = params.country || '';
+    if (jobSel && 'job_id' in params)  jobSel.value = params.job_id || '';
+
+    window.currentJobId = params.job_id || '';
+    const box  = document.getElementById('matchResults');
+    const cnt  = document.getElementById('resultCount');
+
+    if (box) box.innerHTML = rows.map(renderCandidateCard).join('');
+    if (cnt) cnt.textContent = String(rows.length);
+  } catch (_) { /* ignore */ }
+}
+
+// Run on normal load…
+restoreAiResults();
+// …and also when coming back from bfcache (Back/Forward)
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) restoreAiResults();
+});
+
     const escapeHtml = (s) => (s ?? '').toString()
       .replace(/&/g,'&amp;').replace(/</g,'&lt;')
       .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
@@ -266,12 +313,11 @@
                    : (r.preferred_country ? [r.preferred_country] : []);
 
       // match percent (supports number 0-100, 0-1, or "97%")
-      let pct = r.match_percent ?? r.match ?? r.score;
-      if (typeof pct === 'string' && pct.endsWith('%')) pct = pct.slice(0, -1);
-      if (typeof pct === 'number' && pct > 0 && pct <= 1) pct = Math.round(pct * 100);
-      if (pct !== undefined && pct !== null && !Number.isNaN(Number(pct))) pct = Math.round(Number(pct));
-      else pct = null;
-
+      let pct = r.match_percent ?? r._candidate_side_match ?? r.match ?? r.score;
+if (typeof pct === 'string' && pct.endsWith('%')) pct = pct.slice(0, -1);
+if (typeof pct === 'number' && pct > 0 && pct <= 1) pct = Math.round(pct * 100);
+if (pct !== undefined && pct !== null && !Number.isNaN(Number(pct))) pct = Math.round(Number(pct));
+else pct = null;
       const avatar = r.avatarUrl || r.avatar_url || "{{ asset('images/avatar.png') }}";
 
       // Build contact URL to the compose page (includes selected job)
@@ -308,6 +354,14 @@
             </button>
           `;
 
+      // choose badge color by score (inline style so purge doesn't kill it)
+const badgeStyle =
+  pct === null ? '' :
+  (pct >= 80 ? 'background-color:#16a34a;color:#fff' :
+   pct >= 60 ? 'background-color:#f97316;color:#fff' :
+   pct >= 30 ? 'background-color:#eab308;color:#111827' :
+               'background-color:#dc2626;color:#fff');
+
       return `
         <div class="rounded-2xl border border-gray-200 p-5 hover:shadow-sm transition">
           <div class="flex items-start justify-between gap-4">
@@ -318,9 +372,9 @@
                 <div class="flex items-center gap-2">
                   <h5 class="font-semibold text-gray-900">${escapeHtml(name)}</h5>
                   ${pct !== null ? `
-                    <span class="inline-flex items-center text-xs bg-green-600 text-white px-2 py-1 rounded-full">
-                      ${pct}% Match
-                    </span>` : ``}
+  <span class="inline-flex items-center text-xs px-2 py-1 rounded-full" style="${badgeStyle}">
+    ${pct}% Match
+  </span>` : ``}
                 </div>
 
                 ${expTxt ? `<p class="text-sm text-gray-600 mt-1">${escapeHtml(expTxt)}</p>` : ``}
@@ -550,7 +604,7 @@
       const jobSelect = document.getElementById('jobSelect') || form.querySelector('[name="job_id"]');
       window.currentJobId = jobSelect ? jobSelect.value : '';
 
-      const url = form.dataset.url || '/recruiters/ai-candidates/json';
+      const url =form.dataset.url;
       const params = new URLSearchParams(new FormData(form));
 
       resultsBox.innerHTML = `
@@ -590,6 +644,17 @@
           const cid = String(r.cand_id ?? r.id ?? '');
           r._shortlisted = shortlistedSet.has(cid);
         });
+  
+        // Persist for Back navigation
+const savedParams = {
+  q: form.querySelector('[name="q"]')?.value || '',
+  exp: form.querySelector('[name="exp"]')?.value || '',
+  gender: form.querySelector('[name="gender"]')?.value || '',
+  country: form.querySelector('[name="country"]')?.value || '',
+  job_id: window.currentJobId || (document.getElementById('jobSelect')?.value || '')
+};
+sessionStorage.setItem('aiParams', JSON.stringify(savedParams));
+sessionStorage.setItem('aiResults', JSON.stringify(rows));
 
         // 3) render
         resultsBox.innerHTML = rows.map(renderCandidateCard).join('');
@@ -695,7 +760,7 @@
 </a>
 
             {{-- View Reports --}}
-            <a href="#"
+            <a href="{{ route('jobs.reports') }}"
                class="flex items-center justify-between w-full rounded-xl border border-gray-200 px-4 py-3 hover:bg-gray-50">
                 <span class="flex items-center gap-3">
                     <span class="inline-flex h-8 w-8 items-center justify-center rounded-full bg-amber-50">

@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-
 use App\Http\Controllers\AadhaarController;
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\Auth\LoginController;
@@ -11,12 +10,16 @@ use App\Http\Controllers\RecruiterController;
 use App\Http\Controllers\MatcherController;
 use App\Http\Controllers\JobPostController;
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\Admin\ReportController;  
 use Illuminate\Http\Request; 
 use Illuminate\Support\Facades\Auth;  
+use App\Http\Controllers\HomeController;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+//Route::get('/', function () {
+  //  return view('welcome');
+//});
+
+Route::get('/', [HomeController::class, 'welcome']);
  
 Route::post('/logout', function (Request $request) {
     Auth::logout();
@@ -32,6 +35,17 @@ Route::post('/parse-qr-image', [AadhaarController::class, 'parseQrImage'])->name
 Route::post('/parse-xml', [AadhaarController::class, 'parseXml'])->name('aadhaar.parseXml');
 
 Route::middleware('auth')->group(function () {
+
+//shiv15/11/2025
+Route::post('/candidate/application/{application}/accept',
+    [RegistrationController::class, 'acceptOffer'])
+    ->name('candidate.application.accept');
+
+Route::post('/candidate/application/{application}/reject',
+    [RegistrationController::class, 'rejectOffer'])
+    ->name('candidate.application.reject');
+
+
     Route::get('/candidates/profile', [RegistrationController::class, 'showProfile'])->name('candidates.profile');
     Route::get('/candidates/profile/edit', [RegistrationController::class, 'editProfile'])->name('candidates.profile.edit');
     Route::post('/candidates/profile/update', [\App\Http\Controllers\RegistrationController::class, 'updateProfile'])
@@ -42,6 +56,11 @@ Route::middleware('auth')->group(function () {
     
     Route::get('/candidate/recommendations/json', [\App\Http\Controllers\RegistrationController::class, 'apiRecommendJobs'])
     ->name('candidate.recommendations.json');
+       // Browse-all UI page for candidate recommendations
+       Route::get('/api/jobs/{job}/my-match', [\App\Http\Controllers\RegistrationController::class, 'apiMyMatchForJob'])
+    ->name('candidate.myMatchForJob');
+Route::get('/recommendations', [\App\Http\Controllers\RegistrationController::class, 'browseRecommendations'])
+    ->name('candidate.recommendations.browse');
 
     Route::get('/candidates/{id}', [RegistrationController::class, 'showCandidate'])
     ->name('candidates.show');
@@ -61,8 +80,18 @@ Route::post('/candidates/resume/update', [RegistrationController::class, 'update
 
 Route::post('/candidates/resume/download', [RegistrationController::class, 'downloadEditedResume'])
     ->name('candidates.resume.downloadEdited');
-        
-    
+// Grievance  route
+Route::post('/grievance/submit', [RegistrationController::class, 'submitGrievance'])
+     ->name('grievance.submit')->middleware('auth');        
+Route::get('/grievance/new', function () {
+    return view('candidates.grievance_form');
+})->name('grievance.form')->middleware('auth');
+Route::get('/my-grievances', [RegistrationController::class, 'myGrievances'])
+    ->name('grievances.my')
+    ->middleware('auth');
+Route::get('/grievances/{id}/view', [RegistrationController::class, 'viewGrievance'])
+    ->name('grievances.view')
+    ->middleware('auth');
 
     // 🔎 Debug
     Route::get('/debug/session-check', function () {
@@ -78,9 +107,12 @@ Route::post('/candidates/resume/download', [RegistrationController::class, 'down
     // Admin Routes
     Route::get('/admin', [AdminController::class, 'dashboard'])->name('admin.dashboard');
 });
-
-
-
+Route::get('/admin/grievances', [AdminController::class, 'showGrievances'])->name('admin.grievances');
+Route::post('/admin/grievances/{id}/status', [AdminController::class, 'updateGrievanceStatus'])->name('admin.grievances.updateStatus');
+Route::get('/admin/grievances/{id}', [AdminController::class, 'showGrievancesDetail'])
+     ->name('admin.grievances.show');
+Route::post('/admin/grievances/{id}/respond', [AdminController::class, 'respondToGrievance'])
+    ->name('admin.grievances.respond');
 // Email OTP
 Route::post('/send-email-otp', [EmailOtpController::class, 'sendEmailOtp'])->name('email-otp.send');
 Route::post('/verify-email-otp', [EmailOtpController::class, 'verifyEmailOtp'])->name('email-otp.verify');
@@ -116,8 +148,8 @@ Route::get('/recruiters/profile/edit', [RecruiterController::class, 'editProfile
         ->name('recruiters.profile.edit');
 Route::put('/recruiters/profile', [RecruiterController::class, 'updateProfile'])
         ->name('recruiters.profile.update');  
-Route::put('/recruiters/profile', [RecruiterController::class, 'updateProfile'])
-        ->name('recruiters.update');
+//Route::put('/recruiters/profile', [RecruiterController::class, 'updateProfile'])
+       // ->name('recruiters.update');
 Route::middleware('auth')->get(
     '/recruiters/export-candidates',
     [RecruiterController::class, 'exportCandidates']
@@ -149,8 +181,8 @@ Route::post('/otp/verify', [OtpController::class, 'verifyOtp'])->name('otp.verif
 // Registration forms
 Route::get('/register/user', [RegistrationController::class, 'showUserForm'])->name('register.user');
 Route::get('/recruiter/register', [RecruiterController::class, 'showRegistrationForm'])->name('recruiters.register');
-Route::get('/register/admin', [AdminController::class, 'showAdminForm'])->name('register.admin');
-
+//Route::get('/register/admin', [AdminController::class, 'showAdminForm'])->name('register.admin');
+Route::get('/register/admin', [AdminController::class, 'showRegisterForm'])->name('register.admin');
 // Matcher APIs
 Route::prefix('api')->group(function () {
     Route::get('/recommend/candidates/{job}', [MatcherController::class, 'candidatesForJob']);
@@ -164,13 +196,18 @@ Route::prefix('jobs')->group(function () {
     Route::post('/store', [JobPostController::class, 'store'])->name('jobs.store');
     Route::get('/view/{id}', [JobPostController::class, 'view'])->name('jobs.view');
     Route::get('/edit/{id}', [JobPostController::class, 'editForm'])->name('jobs.edit');
-    Route::post('/update/{id}', [JobPostController::class, 'update'])->name('jobs.update');
+    Route::put('/update/{id}', [JobPostController::class, 'update'])->name('jobs.update'); 
     Route::delete('/delete/{id}', [JobPostController::class, 'delete'])->name('jobs.delete');
     Route::get('/{id}/apply', [JobPostController::class, 'applyForm'])->name('jobs.apply.form');
     Route::get('/jobs/browse', [JobPostController::class, 'browse'])->name('jobs.browse');
     Route::post('/jobs/{id}/apply', [JobPostController::class, 'applySubmit'])->name('jobs.apply.submit');
     Route::post('/{id}/apply', [JobPostController::class, 'applySubmit'])->name('jobs.apply.submit');
 }); 
+
+Route::get('/jobs/reports', [JobPostController::class, 'reports'])->name('jobs.reports');
+
+Route::post('/jobs/{id}/activate', [JobPostController::class, 'activate'])->name('jobs.activate');
+Route::post('/jobs/{id}/deactivate', [JobPostController::class, 'deactivate'])->name('jobs.deactivate');
 
 // Recruiter shortlist & applicants flow
 Route::middleware(['auth'])->group(function () {
@@ -230,6 +267,8 @@ Route::middleware(['auth'])->group(function () {
         ->name('admin.approveAgent');
     Route::post('/admin/reject-agent/{id}', [\App\Http\Controllers\AdminController::class, 'rejectAgent'])
         ->name('admin.rejectAgent');
+    Route::get('/admin/recruiters/{id}', [App\Http\Controllers\AdminController::class, 'viewAgent'])
+    ->name('admin.viewAgent');
 
     // Interviews moderation
     Route::get('/admin/interviews', [\App\Http\Controllers\AdminController::class, 'interviewRequestsIndex'])
@@ -248,7 +287,17 @@ Route::middleware(['auth'])->group(function () {
         ->name('admin.issues.resolve');
     Route::post('/admin/issues/{id}/close', [\App\Http\Controllers\AdminController::class, 'issueClose'])
         ->name('admin.issues.close');
+	
 });
+
+Route::prefix('admin')->middleware(['auth'])->group(function () {
+    Route::get('/reports', [ReportController::class, 'index'])->name('admin.reports');
+    Route::get('/reports/fetch', [ReportController::class, 'fetch'])->name('admin.reports.fetch');
+
+    // unified deactivate and delete routes
+    Route::post('/reports/{id}/deactivate', [ReportController::class, 'deactivate'])->name('admin.reports.deactivate');
+    Route::delete('/reports/{id}', [ReportController::class, 'destroy'])->name('admin.reports.destroy');
+});  
 
 
 Route::get('/admin/register', [AdminController::class, 'showRegisterForm'])->name('admin.register.form');

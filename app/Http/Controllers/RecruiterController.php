@@ -14,12 +14,16 @@ use App\Models\Recruiter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
-
+use App\Services\AiAnalytics;
 use Illuminate\Support\Facades\Log;
 use App\Models\Message;
 use App\Models\JobPost;
+use App\Services\MatchHeuristic;
 use App\Models\InterviewRequest;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\Rule;
+
 
 class RecruiterController extends Controller
 {
@@ -62,11 +66,21 @@ public function dashboard()
             ->where('status', 'active')
             ->count()
         : 0;
+//  shiv15/11/2025
+    // // --- Successful Placements = applications marked as 'hired' for this recruiter ---
+    // $successfulPlacements = 0;
+    // if ($recruiter) {
+    //     $successfulPlacements = \App\Models\JobApplication::where('status', 'hired')
+    //         ->whereHas('jobPost', function ($q) use ($recruiter) {
+    //             $q->where('recruiter_id', $recruiter->id);
+    //         })
+    //         ->count();
+    // }
 
-    // --- Successful Placements = applications marked as 'hired' for this recruiter ---
+     // --- Successful Placements = candidate accepted the offer (status = placed) ---
     $successfulPlacements = 0;
     if ($recruiter) {
-        $successfulPlacements = \App\Models\JobApplication::where('status', 'hired')
+        $successfulPlacements = \App\Models\JobApplication::where('status', 'placed')
             ->whereHas('jobPost', function ($q) use ($recruiter) {
                 $q->where('recruiter_id', $recruiter->id);
             })
@@ -86,25 +100,55 @@ public function dashboard()
 }
 public function store(Request $request)
 {
-    $validated = $request->validate([
-        'agency_name' => 'required|string|max:255',
-        'organization_type' => 'required|string',
-        'registration_number' => 'nullable|string|max:100',
-        'date_of_incorporation' => 'nullable|date',
-        'pan_number' => 'nullable|string|max:20',
-        'gst_number' => 'nullable|string|max:20',
-        'registered_office_address' => 'nullable|string',
-        'branch_offices' => 'nullable|string',
-
-        'authorized_name' => 'required|string|max:255',
-        'designation' => 'nullable|string|max:255',
-        'mobile_number' => 'required|string|max:15',
-        'email' => 'required|email|unique:users,email',
-        'alternate_contact' => 'nullable|string|max:15',
-
-        'ra_number' => 'nullable|string|max:100',
-        'valid_till' => 'nullable|date',
+	
+	$request->merge([
+        'email'         => Str::lower(trim((string)$request->email)),
+        'mobile_number' => $request->mobile_number ? preg_replace('/\D+/', '', $request->mobile_number) : null,
+        'pan_number'    => $request->pan_number ? strtoupper(preg_replace('/\s+/', '', $request->pan_number)) : null,
+        'gst_number'    => $request->gst_number ? strtoupper(preg_replace('/\s+/', '', $request->gst_number)) : null,
     ]);
+	
+    $validated = $request->validate([
+        'agency_name'           => ['required','string','max:255'],
+        'organization_type'     => ['required','string'],
+        'registration_number'   => ['nullable','string','max:100'],
+        'date_of_incorporation' => ['nullable','date'],
+
+        // Unique in recruiters when provided
+        'pan_number' => [
+            'nullable','regex:/^[A-Z]{5}[0-9]{4}[A-Z]$/',
+            Rule::unique('recruiters','pan_number'),
+        ],
+        'gst_number' => [
+            'nullable','regex:/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/',
+            Rule::unique('recruiters','gst_number'),
+        ],
+
+        'registered_office_address' => ['nullable','string'],
+        'branch_offices'            => ['nullable','string'],
+
+        'authorized_name' => ['required','string','max:255'],
+        'designation'     => ['nullable','string','max:255'],
+
+        // Mobile: 10 digits starting 6–9, unique across users and recruiters
+        'mobile_number' => [
+            'required','regex:/^[6-9]\d{9}$/',
+            Rule::unique('users','mobile_number'),
+            Rule::unique('recruiters','mobile_number'),
+        ],
+
+        // Email unique in users (and recruiters if you store it there)
+        'email' => [
+            'required','email','max:255',
+            Rule::unique('users','email'),
+            Rule::unique('recruiters','email'),
+        ],
+
+        'alternate_contact' => ['nullable','string','max:15'],
+
+        'ra_number' => ['nullable','string','max:100'],
+        'valid_till'=> ['nullable','date'],
+    ]);  
 
     // Create user first
     $user = User::create([
@@ -121,8 +165,12 @@ public function store(Request $request)
     Recruiter::create($validated);
     
 
-    return redirect()->route('recruiters.dashboard')
-        ->with('success', 'Recruiter registered successfully!');
+  //  return redirect()->route('recruiters.dashboard')
+   //     ->with('success', 'Recruiter registered successfully!');
+   return redirect()
+    ->route('login', ['role' => 'recruiter'])
+    ->with('success', 'Recruiter registered successfully! Please sign in.');
+
 }
 
     public function showRegistrationForm()
@@ -369,16 +417,39 @@ public function aiCandidatesForJob(\Illuminate\Http\Request $request, \App\Model
 
     // call the same matcher base you use elsewhere
     $base = $this->resolveMatcherBase(); // if you have it in another controller, copy that helper here or inject a service
+    $key  = 'job-' . (string)$job->id;   // 👈 normalized job key
     $k    = max(1, min((int)$request->query('k', 20), 100));
-    $url  = rtrim($base, '/').'/recommend/candidates/'.urlencode((string)$job->id).'?k='.$k;
+    $url  = rtrim($base, '/').'/recommend/candidates/'.urlencode($key).'?k='.$k;
 
     $results = [];
+
+    // --- Analytics: latency timer
+    $t0 = microtime(true);
+
     try {
         $resp = \Illuminate\Support\Facades\Http::timeout(20)->get($url);
+
+        // --- Analytics: record latency (non-blocking)
+        try {
+            $elapsedMs = (int) round((microtime(true) - $t0) * 1000);
+            \App\Services\AiAnalytics::recordLatency('matcher.recommend_candidates', $elapsedMs);
+        } catch (\Throwable $__) { /* ignore */ }
+
         if ($resp->successful()) {
             $results = $resp->json('results') ?? [];
+        } else {
+            \Log::warning('AI candidate search non-200', [
+                'status' => $resp->status(),
+                'body'   => \Illuminate\Support\Str::limit($resp->body() ?? '', 300),
+            ]);
         }
     } catch (\Throwable $e) {
+        // --- Analytics: still record latency on exceptions
+        try {
+            $elapsedMs = (int) round((microtime(true) - $t0) * 1000);
+            \App\Services\AiAnalytics::recordLatency('matcher.recommend_candidates', $elapsedMs);
+        } catch (\Throwable $__) { /* ignore */ }
+
         \Log::error('AI candidate search error', ['err' => $e->getMessage()]);
     }
 
@@ -405,6 +476,13 @@ public function aiCandidatesForJob(\Illuminate\Http\Request $request, \App\Model
         }
     }
 
+    // --- Analytics: matches + avg accuracy (non-blocking)
+    try {
+        $matchCount = count($scoreById);
+        $avgPct     = $matchCount ? (array_sum($scoreById) / $matchCount) : null;
+        \App\Services\AiAnalytics::recordMatchEvent('recommend_candidates', $matchCount, $avgPct);
+    } catch (\Throwable $__) { /* ignore */ }
+
     // Eager-load candidate users (collect IDs from cand_id or id)
     $userIds = collect($results)
         ->map(fn($r) => $r['cand_id'] ?? $r['id'] ?? null)
@@ -425,6 +503,7 @@ public function aiCandidatesJson(Request $request)
         $jobId   = $request->input('job_id');                     // restrict to applicants for a job
         $expRaw  = trim((string) $request->input('exp', ''));     // "0-1", "2-4", "5+"
         $country = trim((string) $request->input('country', '')); // optional, filter by preferred country
+        $gender  = strtolower(trim((string) $request->input('gender', ''))); // "male" | "female" | "other"
 
         // Start from real candidates (role = user)
         $query = User::query()->where('role', 'user');
@@ -441,6 +520,29 @@ public function aiCandidatesJson(Request $request)
                 return response()->json(['results' => []], 200);
             }
             $query->whereIn('id', $applicantIds);
+        }
+
+        // When a job is selected, ALSO require that the candidate looks relevant to the job title
+        if (!empty($jobId) && is_numeric($jobId)) {
+            $job = JobPost::find((int)$jobId);
+            if ($job && !empty($job->job_title)) {
+                $title = mb_strtolower($job->job_title);
+                // split into words; keep tokens >= 3 chars
+                $terms = array_values(array_filter(
+                    preg_split('/[^a-z0-9]+/i', $title),
+                    fn($w) => mb_strlen($w) >= 3
+                ));
+
+                if (!empty($terms)) {
+                    $query->where(function ($qq) use ($terms) {
+                        foreach ($terms as $w) {
+                            $like = '%'.mb_strtolower($w).'%';
+                            $qq->orWhereRaw('LOWER(preferred_job_role) LIKE ?', [$like])
+                               ->orWhereRaw('LOWER(additional_skills) LIKE ?',  [$like]);
+                        }
+                    });
+                }
+            }
         }
 
         // Free-text search across known columns (now includes languages & preferred countries)
@@ -467,107 +569,144 @@ public function aiCandidatesJson(Request $request)
 
         // Experience filter (only if column exists)
         if ($expRaw !== '' && Schema::hasColumn('users', 'total_work_experience')) {
+            // DB is months
             if ($expRaw === '0-1') {
-                $query->whereBetween('total_work_experience', [0, 1]);
+                $query->whereBetween('total_work_experience', [0, 12]);
             } elseif ($expRaw === '2-4') {
-                $query->whereBetween('total_work_experience', [2, 4]);
+                $query->whereBetween('total_work_experience', [24, 48]);
             } elseif ($expRaw === '5+') {
-                $query->where('total_work_experience', '>=', 5);
+                $query->where('total_work_experience', '>=', 60);
             }
         }
 
-        // Country filter — matches text in preferred_countries (comma-separated TEXT)
+        // Gender filter (handles 'M'/'F' codes and full words like 'Male'/'Female')
+        if ($gender !== '' && Schema::hasColumn('users', 'gender')) {
+            if ($gender === 'male') {
+                $query->where(function ($qq) {
+                    $qq->whereRaw("LOWER(TRIM(gender)) = 'm'")
+                       ->orWhereRaw("LOWER(TRIM(gender)) = 'male'");
+                });
+            } elseif ($gender === 'female') {
+                $query->where(function ($qq) {
+                    $qq->whereRaw("LOWER(TRIM(gender)) = 'f'")
+                       ->orWhereRaw("LOWER(TRIM(gender)) = 'female'");
+                });
+            } elseif ($gender === 'other') {
+                $query->where(function ($qq) {
+                    $qq->whereNotNull('gender')
+                       ->whereRaw("TRIM(gender) <> ''")
+                       ->whereRaw("LOWER(TRIM(gender)) NOT IN ('m','male','f','female')");
+                });
+            }
+        }
+
+        // Country filter — match candidate's preferred_countries JSON array or comma text
         if ($country !== '' && Schema::hasColumn('users', 'preferred_countries')) {
-            $query->whereRaw('LOWER(preferred_countries) LIKE ?', ['%'.mb_strtolower($country).'%']);
+            $lc = mb_strtolower($country);
+            $query->where(function ($q2) use ($lc) {
+                $q2->whereRaw('JSON_CONTAINS(LOWER(preferred_countries), ?)', ['"'.$lc.'"'])
+                   ->orWhereRaw('LOWER(preferred_countries) LIKE ?', ['%'.$lc.'%']);
+            });
         }
 
         // Fetch lightweight fields for the UI
         $users = $query->orderByDesc('created_at')
             ->limit(20)
             ->get([
-                'id', 'first_name', 'last_name',
-                'preferred_job_role', 'additional_skills',
-                'district', 'tehsil', 'detail_address_for_communication',
-                'languages_known', 'other_languages_and_certifications',
-                'preferred_countries',
-                'profile_image',
-            ]);
+        'id', 'first_name', 'last_name',
+        'preferred_job_role', 'additional_skills',
+        'district', 'tehsil', 'detail_address_for_communication',
+        'languages_known', 'other_languages_and_certifications',
+        'preferred_countries',
+        'profile_image',
+        'total_work_experience'
 
-        // ⬇️ Ensure these candidates are upserted into the matcher
+    ]);
+
+        // best-effort: keep matcher in sync (doesn't affect scores)
         foreach ($users as $u) {
             $this->matcherUpsertCandidateSilently($u);
         }
 
-        // Map to JSON payload
-$results = $users->map(function ($u) use ($jobId) {
-    $name = trim(($u->first_name ?? '').' '.($u->last_name ?? ''));
-    $name = $name !== '' ? $name : 'Candidate #'.$u->id;
-
-    // ---- skills from profile first
-    $skills = [];
-    if (!empty($u->additional_skills) && strcasecmp($u->additional_skills, 'NA') !== 0) {
-        $skills = array_values(array_filter(array_map('trim', preg_split('/[,\\n]+/', $u->additional_skills))));
-    }
-
-    // ---- if a job is selected, prefer the application’s skills for display
-    if (!empty($jobId) && is_numeric($jobId)) {
-        $appSkills = \App\Models\JobApplication::where('job_id', (int)$jobId)
-            ->where('user_id', $u->id)
-            ->value('skills');
-        if ($appSkills) {
-            $skills = array_values(array_filter(array_map('trim', preg_split('/[,\\n]+/', $appSkills))));
-        }
-    }
-
-    // Languages (same as before) ...
-    $langList = [];
-    foreach ([(string)($u->languages_known ?? ''), (string)($u->other_languages_and_certifications ?? '')] as $src) {
-        if ($src !== '' && strcasecmp($src, 'NA') !== 0) {
-            foreach (array_map('trim', preg_split('/[,\\n]+/', $src)) as $p) {
-                if ($p !== '') $langList[] = $p;
-            }
-        }
-    }
-    $languages = array_values(array_unique($langList));
-
-    $prefCountries = [];
-    if (!empty($u->preferred_countries) && strcasecmp($u->preferred_countries, 'NA') !== 0) {
-        $prefCountries = array_values(array_filter(array_map('trim',
-            preg_split('/[,\\n]+/', (string) $u->preferred_countries)
-        )));
-    }
-
-    $location = collect([$u->tehsil, $u->district])->filter()->implode(', ');
-
-    return [
-        'id'                 => $u->id,
-        'name'               => $name,
-        'role'               => $u->preferred_job_role ?? '',
-        'skills'             => $skills,              // <- now matches application when job selected
-        'languages'          => $languages,
-        'preferredCountries' => $prefCountries,
-        'location'           => $location,
-        'avatarUrl'          => $u->profile_image ? asset('storage/'.$u->profile_image) : null,
-        'match_percent'      => null,
-    ];
-})->values()->all();
-
-        // 🔗 If a job is selected, ensure it's in the matcher and fetch scores
+        // ✅ Load job for heuristic scoring (so recruiter % == candidate dashboard %)
+        $jobForHeuristic = null;
         if (!empty($jobId) && is_numeric($jobId)) {
-            $job = JobPost::find((int)$jobId);
-            if ($job) {
-                $this->matcherUpsertJobSilently($job);
+            $jobForHeuristic = JobPost::find((int)$jobId);
+        }
 
-                $scoreMap = $this->fetchMatcherScoresForJob((int)$jobId, 50);
+        // Map to JSON payload, compute heuristic match_percent here
+        $results = $users->map(function ($u) use ($jobId, $jobForHeuristic) {
+            $name = trim(($u->first_name ?? '').' '.($u->last_name ?? ''));
+            $name = $name !== '' ? $name : 'Candidate #'.$u->id;
 
-                foreach ($results as &$r) {
-                    $uid = (int)$r['id'];
-                    if (isset($scoreMap[$uid])) {
-                        $r['match_percent'] = (int)$scoreMap[$uid];
+            // skills from profile first
+            $skills = [];
+            if (!empty($u->additional_skills) && strcasecmp($u->additional_skills, 'NA') !== 0) {
+                $skills = array_values(array_filter(array_map('trim', preg_split('/[,\\n]+/', $u->additional_skills))));
+            }
+
+            // if a job is selected, prefer the application’s skills for display
+            if (!empty($jobId) && is_numeric($jobId)) {
+                $appSkills = \App\Models\JobApplication::where('job_id', (int)$jobId)
+                    ->where('user_id', $u->id)
+                    ->value('skills');
+                if ($appSkills) {
+                    $skills = array_values(array_filter(array_map('trim', preg_split('/[,\\n]+/', $appSkills))));
+                }
+            }
+
+            // Languages
+            $langList = [];
+            foreach ([(string)($u->languages_known ?? ''), (string)($u->other_languages_and_certifications ?? '')] as $src) {
+                if ($src !== '' && strcasecmp($src, 'NA') !== 0) {
+                    foreach (array_map('trim', preg_split('/[,\\n]+/', $src)) as $p) {
+                        if ($p !== '') $langList[] = $p;
                     }
                 }
-                unset($r);
             }
+            $languages = array_values(array_unique($langList));
+
+            $prefCountries = [];
+            if (!empty($u->preferred_countries) && strcasecmp($u->preferred_countries, 'NA') !== 0) {
+                $prefCountries = array_values(array_filter(array_map('trim',
+                    preg_split('/[,\\n]+/', (string) $u->preferred_countries)
+                )));
+            }
+
+            $location = collect([$u->tehsil, $u->district])->filter()->implode(', ');
+
+            // ✅ use the shared heuristic (same as candidate side)
+$matchPercent = null;
+if ($jobForHeuristic) {
+    $matchPercent = MatchHeuristic::compute($u, $jobForHeuristic);
+}
+
+            return [
+                'id'                 => $u->id,
+                'name'               => $name,
+                'role'               => $u->preferred_job_role ?? '',
+                'skills'             => $skills,
+                'languages'          => $languages,
+                'preferredCountries' => $prefCountries,
+                'location'           => $location,
+                'avatarUrl'          => $u->profile_image ? asset('storage/'.$u->profile_image) : null,
+                'match_percent'      => $matchPercent,
+            ];
+        })->values()->all();
+
+        // Analytics: count + average match%
+        try {
+            $shown = is_array($results) ? count($results) : 0;
+            $vals  = [];
+            foreach ($results as $r) {
+                $v = $r['match_percent'] ?? null;
+                if (is_numeric($v)) $vals[] = (float)$v;
+            }
+            $avgPct = count($vals) ? (array_sum($vals) / count($vals)) : null;
+
+            \App\Services\AiAnalytics::recordMatchEvent('job_to_candidates', $shown, $avgPct);
+        } catch (\Throwable $__) {
+            // ignore analytics errors
         }
 
         return response()->json(['results' => $results], 200);
@@ -586,11 +725,69 @@ $results = $users->map(function ($u) use ($jobId) {
     }
 }
 
+// Use the same heuristic as candidate dashboard
+private function computeHeuristicPercent(\App\Models\User $user, \App\Models\JobPost $job): int
+{
+    $candSkills = collect(preg_split('/[,\n]+/', (string)($user->additional_skills ?? ''), -1, PREG_SPLIT_NO_EMPTY))
+        ->map(fn($s) => strtolower(trim($s)))->filter()->unique();
+
+    $candLangs = collect(preg_split('/[,\n]+/', (string)($user->languages_known ?? ''), -1, PREG_SPLIT_NO_EMPTY))
+        ->map(fn($s) => strtolower(trim($s)))->filter()->unique();
+
+    $candCountry = strtolower(trim((string)($user->country ?? '')));
+
+    $candExpYears = is_numeric($user->total_work_experience ?? null)
+        ? max(0, round(((int)$user->total_work_experience) / 12, 1))
+        : null;
+
+    $jobSkills = collect(preg_split('/[,\n]+/', (string)($job->skills ?? ''), -1, PREG_SPLIT_NO_EMPTY))
+        ->map(fn($s) => strtolower(trim($s)))->filter()->unique();
+
+    // skills (60)
+    $skillScore = 0.0;
+    if ($jobSkills->isNotEmpty() && $candSkills->isNotEmpty()) {
+        $overlap = $jobSkills->intersect($candSkills)->count();
+        $skillScore = ($overlap / max(1, $jobSkills->count())) * 60.0;
+    } else {
+        $skillScore = 60.0 * 0.6;
+    }
+
+    // experience (25)
+    $expScore = 0.0;
+    $req = is_numeric($job->experience_years ?? null) ? (float)$job->experience_years : null;
+    if ($req === null) {
+        $expScore = 25.0 * 0.6;
+    } elseif ($candExpYears !== null) {
+        $expScore = min(1.0, $candExpYears / max(0.5, $req)) * 25.0;
+    }
+
+    // location (10)
+    $locScore = 0.0;
+    $jobCountry = strtolower(trim((string)($job->country ?? '')));
+    if ($jobCountry === '' || $candCountry === '') {
+        $locScore = 10.0 * 0.5;
+    } elseif ($jobCountry === $candCountry) {
+        $locScore = 10.0;
+    }
+
+    // languages (5)
+    $langScore = 0.0;
+    $jobLangs = collect(preg_split('/[,\n]+/', (string)($job->languages ?? ''), -1, PREG_SPLIT_NO_EMPTY))
+        ->map(fn($s) => strtolower(trim($s)))->filter()->unique();
+    if ($jobLangs->isEmpty() || $candLangs->isEmpty()) {
+        $langScore = 5.0 * 0.5;
+    } elseif ($jobLangs->intersect($candLangs)->isNotEmpty()) {
+        $langScore = 5.0;
+    }
+
+    return (int) round(min(100, $skillScore + $expScore + $locScore + $langScore));
+}
+
 private function resolveMatcherBase(): string
 {
     // Prefer config/services.php ('matcher' => ['url' => 'https://...'])
     // Fallback to env MATCHER_API_URL
-    return rtrim(config('services.matcher.url') ?: env('MATCHER_API_URL', 'http://127.0.0.1:8012'), '/');
+    return rtrim(config('services.matcher.url') ?: env('MATCHER_API_URL', 'https://psychological-criterion-territories-metres.trycloudflare.com'), '/');
 }
 
 private function matcherUpsertJobSilently(\App\Models\JobPost $job): bool
@@ -599,65 +796,115 @@ private function matcherUpsertJobSilently(\App\Models\JobPost $job): bool
         $base = $this->resolveMatcherBase();
         if (!$base) return false;
 
+        $skills = $job->skills
+            ? array_values(array_filter(array_map('trim', preg_split('/[,\\n]+/', (string)$job->skills))))
+            : [];
+
+        $languages = $job->languages
+            ? array_values(array_filter(array_map('trim', preg_split('/[,\\n]+/', (string)$job->languages))))
+            : [];
+
+        $roles = array_values(array_filter([
+            (string)($job->sub_category ?? ''),
+            (string)($job->category ?? ''),
+        ]));
+
+        $location = collect([$job->city, $job->state, $job->country])->filter()->implode(', ');
+
+        // Optional: richer text field the matcher might use
+        $bits = [];
+        if ($skills)    $bits[] = 'Skills: '.implode(', ', $skills);
+        if ($languages) $bits[] = 'Languages: '.implode(', ', $languages);
+        if ($location)  $bits[] = 'Location: '.$location;
+        if (!empty($job->summary)) $bits[] = (string)$job->summary;
+        $job_text = trim(implode(' | ', array_filter($bits)));
+
         $payload = [
-            'id'               => (string)$job->id,
-            'title'            => (string)($job->job_title ?? ''),
-            'roles'            => array_values(array_filter([
-                (string)($job->sub_category ?? ''),
-                (string)($job->category ?? ''),
-            ])),
-            'skills'           => $job->skills ? array_values(array_filter(array_map('trim', preg_split('/[,\\n]+/', (string)$job->skills)))) : [],
-            'languages'        => $job->languages ? array_values(array_filter(array_map('trim', preg_split('/[,\\n]+/', (string)$job->languages)))) : [],
-            'experience_years' => (int)($job->experience_years ?? 0),
-            'location'         => collect([$job->city, $job->state, $job->country])->filter()->implode(', '),
-            'summary'          => (string)($job->summary ?? ''),
+             'id' => 'job-' . $job->id,
+             'title' => $job->job_title,
+             'roles' => array_filter([$job->category, $job->sub_category]),
+             'skills' => explode(',', (string)$job->skills),
+             'languages' => explode(',', (string)$job->languages),
+             'experience_years' => (int)$job->experience_years,
+             'location' => trim($job->city . ', ' . $job->state),
+             'summary' => $job->summary ?? '',
+             'job_text'         => $job_text,
         ];
 
         \Illuminate\Support\Facades\Http::timeout(15)
             ->post(rtrim($base, '/').'/jobs/upsert', $payload);
+
         return true;
     } catch (\Throwable $e) {
-        \Log::warning('matcherUpsertJobSilently failed', ['err' => $e->getMessage()]);
+        \Log::warning('matcherUpsertJobSilently failed', ['err' => $e->getMessage(), 'job_id' => $job->id]);
         return false;
     }
 }
 
 private function fetchMatcherScoresForJob(int $jobId, int $k = 50): array
 {
+    // Returns [ user_id(int) => match(int 0..100) ]
     $map = [];
+
     try {
         $base = $this->resolveMatcherBase();
-        if (!$base) return $map;
-
-        $url  = rtrim($base, '/').'/recommend/candidates/'.urlencode((string)$jobId);
-        $resp = \Illuminate\Support\Facades\Http::timeout(20)->get($url, ['k' => $k]);
-
-        if (!$resp->successful()) {
-            \Log::warning('matcher recommend returned non-200', ['status' => $resp->status(), 'body' => $resp->body()]);
+        if (!$base) {
+            \Log::warning('matcher base missing');
             return $map;
         }
 
-        $data = $resp->json('results') ?? [];
-        \Log::info('matcher recommend raw', ['job' => $jobId, 'data' => $resp->json()]); // debug
+        // --- Try with raw numeric id first (this is what your TF-IDF server returns 200 for)
+        $url1 = rtrim($base, '/').'/recommend/candidates/'.urlencode((string)$jobId).'?k='.$k;
+        $resp = \Illuminate\Support\Facades\Http::timeout(20)->get($url1);
 
-        foreach ($data as $row) {
-            $cid  = $row['cand_id'] ?? $row['id'] ?? null;
-            $sc   = $row['score'] ?? $row['match'] ?? $row['similarity'] ?? null;
-            if ($cid === null || $sc === null) continue;
-
-            if (is_string($sc) && str_ends_with($sc, '%')) $sc = rtrim($sc, '%');
-            if (!is_numeric($sc)) continue;
-
-            $val = (float)$sc;
-            if ($val > 0 && $val <= 1) $val *= 100;
-            $map[(int)$cid] = (int)round($val);
+        // --- If that ever fails, fallback once to the "job-<id>" variant
+        if (!$resp->successful()) {
+            $url2 = rtrim($base, '/').'/recommend/candidates/'.urlencode('job-'.$jobId).'?k='.$k;
+            $resp = \Illuminate\Support\Facades\Http::timeout(20)->get($url2);
         }
+
+        if (!$resp->successful()) {
+            \Log::warning('matcher recommend (job->cands) non-200', [
+                'status' => $resp->status(),
+                'body'   => \Illuminate\Support\Str::limit($resp->body() ?? '', 300),
+                'job'    => $jobId,
+            ]);
+            return $map;
+        }
+
+        $rows = (array)($resp->json('results') ?? []);
+
+        foreach ($rows as $row) {
+            $cid = $row['cand_id'] ?? $row['id'] ?? null;
+            $raw = $row['score'] ?? $row['match'] ?? $row['similarity'] ?? $row['match_percent'] ?? null;
+            if ($cid === null || $raw === null) continue;
+
+            // handle "97%", 0..1, or 0..100
+            if (is_string($raw) && str_ends_with($raw, '%')) $raw = rtrim($raw, '%');
+            if (!is_numeric($raw)) continue;
+
+            $val = (float)$raw;
+            if ($val > 0 && $val <= 1) $val *= 100.0;
+
+            // clamp & round
+            $score = (int)round(max(0, min(100, $val)));
+
+            // store by numeric user id if possible
+            $uid = is_numeric($cid) ? (int)$cid : (int)preg_replace('/\D+/', '', (string)$cid);
+            if ($uid > 0) {
+                $map[$uid] = $score;
+            }
+        }
+
     } catch (\Throwable $e) {
-        \Log::error('fetchMatcherScoresForJob exception', ['err' => $e->getMessage()]);
+        \Log::error('fetchMatcherScoresForJob exception', [
+            'err' => $e->getMessage(),
+            'job' => $jobId,
+        ]);
     }
+
     return $map;
 }
-
 private function matcherUpsertCandidateSilently(\App\Models\User $user): bool
 {
     try {
@@ -678,52 +925,87 @@ private function matcherUpsertCandidateSilently(\App\Models\User $user): bool
 
 private function buildMatcherCandidatePayload(\App\Models\User $user): array
 {
+    // ---- Roles
     $roles = [];
     if (!empty($user->preferred_job_role) && strcasecmp($user->preferred_job_role, 'NA') !== 0) {
         $roles[] = (string)$user->preferred_job_role;
     }
 
-    $skills = [];
-    if (!empty($user->additional_skills) && strcasecmp($user->additional_skills, 'NA') !== 0) {
-        $skills = array_values(array_filter(array_map('trim', preg_split('/[,\\n]+/', (string)$user->additional_skills))));
-    }
+    // ---- Skills (clean: trim, drop "", "NA")
+    $skills = array_values(array_filter(
+        array_map('trim', preg_split('/[,;\n]+/', (string)($user->additional_skills ?? ''))),
+        fn($s) => $s !== '' && strcasecmp($s, 'NA') !== 0
+    ));
 
-    $licenses = [];
-    if (!empty($user->other_languages_and_certifications) && strcasecmp($user->other_languages_and_certifications, 'NA') !== 0) {
-        $licenses = array_values(array_filter(array_map('trim', preg_split('/[,\\n]+/', (string)$user->other_languages_and_certifications))));
-    }
+    // ---- Licenses / certs (clean) + driving license flag
+    $licenses = array_values(array_filter(
+        array_map('trim', preg_split('/[,;\n]+/', (string)($user->other_languages_and_certifications ?? ''))),
+        fn($s) => $s !== '' && strcasecmp($s, 'NA') !== 0
+    ));
     if (!empty($user->driving_license) && strcasecmp($user->driving_license, 'NA') !== 0) {
         $licenses[] = 'Driving License';
     }
 
+    // ---- Languages (merge, clean, de-dup)
     $langList = [];
     foreach ([(string)($user->languages_known ?? ''), (string)($user->other_languages_and_certifications ?? '')] as $src) {
         if ($src !== '' && strcasecmp($src, 'NA') !== 0) {
-            foreach (array_map('trim', preg_split('/[,\\n]+/', $src)) as $p) {
-                if ($p !== '') $langList[] = $p;
+            foreach (array_map('trim', preg_split('/[,;\n]+/', $src)) as $p) {
+                if ($p !== '' && strcasecmp($p, 'NA') !== 0) {
+                    $langList[] = $p;
+                }
             }
         }
     }
     $languages = array_values(array_unique($langList));
 
-    $expYears = (int)($user->total_work_experience ?? 0);
+    // ---- Experience (convert months → years)
+    $months = (int)($user->total_work_experience ?? 0);
+    $expYears = $months > 0 ? round($months / 12, 1) : 0;
+
+    // ---- Location
     $location = collect([$user->tehsil, $user->district])->filter()->implode(', ');
 
+    // ---- Resume text synthesis (clean + informative)
+    $bits = [];
+    if ($roles)     $bits[] = 'Roles: '.implode(', ', $roles);
+    if ($skills)    $bits[] = 'Skills: '.implode(', ', $skills);
+    if ($licenses)  $bits[] = 'Licenses: '.implode(', ', $licenses);
+    if ($languages) $bits[] = 'Languages: '.implode(', ', $languages);
+    if (!empty($user->national_work_experience_details))      $bits[] = (string)$user->national_work_experience_details;
+    if (!empty($user->international_work_experience_details)) $bits[] = (string)$user->international_work_experience_details;
+
+    $resume_text = trim(implode(' | ', array_filter($bits)));
+    $resume_text = preg_replace('/\s*\|\s*NA\s*/', '', $resume_text);
+    $resume_text = trim(preg_replace('/\s*\|\s*\|+/', '|', $resume_text));
+
+    // ---- Final clean payload
     return [
         'id'               => (string)$user->id,
         'roles'            => $roles,
         'skills'           => $skills,
         'licenses'         => $licenses,
         'languages'        => $languages,
-        'experience_years' => $expYears,
+        'experience_years' => (int)$expYears,
         'location'         => $location,
-        'resume_text'      => null,
+        'resume_text'      => $resume_text,
         'expected_salary'  => null,
     ];
 }
 
+// TEMPORARY for Tinker testing only
+public function _debugUpsert($userId, $jobId = null)
+{
+    $u = \App\Models\User::find($userId);
+    if ($u) $this->matcherUpsertCandidateSilently($u);
 
+    if ($jobId) {
+        $j = \App\Models\JobPost::find($jobId);
+        if ($j) $this->matcherUpsertJobSilently($j);
+    }
 
+    return 'Upserted candidate '.($u?->id ?? 'N/A').' and job '.($jobId ?? 'N/A');
+}
 
 
 public function sendMessage(\Illuminate\Http\Request $request)
@@ -1019,7 +1301,6 @@ public function shortlisted(\Illuminate\Http\Request $request)
     return response()->json(['user_ids' => $userIds]);
 }
 
-
 public function shortlistedIndex(\Illuminate\Http\Request $request)
 {
     $user = auth()->user();
@@ -1071,7 +1352,6 @@ public function shortlistedIndex(\Illuminate\Http\Request $request)
         'user', 'recruiter', 'jobs', 'apps', 'jobId', 'minExp', 'maxExp'
     ));
 }
-
 
 public function scheduleInterviewForm()
 {
@@ -1329,6 +1609,56 @@ protected function assertOwnsApplication(JobApplication $application): void
 /**
  * Hire a candidate (status: hired)
  */
+// public function hireApplication(Request $request, JobApplication $application)
+// {
+//     $this->assertOwnsApplication($application);
+
+//     // allow hire from shortlisted/review or interview
+//     if (! in_array($application->status, ['review', 'interview'], true)) {
+//         return back()->with('status', 'Only shortlisted or interview-stage candidates can be hired.');
+//     }
+
+//     // idempotent
+//     if ($application->status !== 'hired') {
+//         $application->update([
+//             'status' => 'hired',
+//         ]);
+//     }
+
+//     return back()->with('status', 'Candidate marked as Hired.');
+// }
+
+/**
+ * Reject a candidate (status: rejected)
+ */
+// public function rejectApplication(Request $request, JobApplication $application)
+// {
+//     $this->assertOwnsApplication($application);
+
+//     // allow reject from shortlisted/review or interview
+//     if (! in_array($application->status, ['review', 'interview'], true)) {
+//         return back()->with('status', 'Only shortlisted or interview-stage candidates can be rejected.');
+//     }
+
+//     // optional: reason (if you later add a column, wire it here)
+//     // $reason = (string) $request->input('reason', '');
+
+//     if ($application->status !== 'rejected') {
+//         $application->update([
+//             'status' => 'rejected',
+//             // 'reject_reason' => $reason,
+//         ]);
+//     }
+
+//     return back()->with('status', 'Candidate marked as Rejected.');
+// }
+
+
+/// shiv
+
+/**
+ * Hire a candidate (status: hired)
+ */
 public function hireApplication(Request $request, JobApplication $application)
 {
     $this->assertOwnsApplication($application);
@@ -1338,15 +1668,38 @@ public function hireApplication(Request $request, JobApplication $application)
         return back()->with('status', 'Only shortlisted or interview-stage candidates can be hired.');
     }
 
-    // idempotent
     if ($application->status !== 'hired') {
         $application->update([
-            'status' => 'hired',
+            'status'             => 'hired',
+            'candidate_decision' => 'pending',  // candidate still must accept
+        ]);
+
+        // 🔍 Find the related interview_request for this job
+        // If you want to scope by recruiter as well, uncomment the where('recruiter_id', ...)
+        $interviewRequest = InterviewRequest::where('job_post_id', $application->job_id)
+            // ->where('recruiter_id', auth()->id())   // optional but more precise
+            ->orderByDesc('created_at')              // or 'interview_at'
+            ->first();
+
+        if (! $interviewRequest) {
+            // nothing to link to = don't even try to create a notification
+            return back()->with('status', 'No interview request found for this job, cannot create notification.');
+        }
+
+        // ✅ NOW we have a valid interview_requests.id, so FK will be happy
+        InterviewNotification::create([
+            'interview_request_id' => $interviewRequest->id,
+            'sent_by'              => auth()->id(),
+            'sent_at'              => now(),
+            'total_candidates'     => 1,
+            'success_count'        => 1,
+            'fail_count'           => 0,
         ]);
     }
 
-    return back()->with('status', 'Candidate marked as Hired.');
+    return back()->with('status', 'Candidate marked as Hired. Offer sent to candidate.');
 }
+
 
 /**
  * Reject a candidate (status: rejected)
@@ -1360,18 +1713,16 @@ public function rejectApplication(Request $request, JobApplication $application)
         return back()->with('status', 'Only shortlisted or interview-stage candidates can be rejected.');
     }
 
-    // optional: reason (if you later add a column, wire it here)
-    // $reason = (string) $request->input('reason', '');
-
     if ($application->status !== 'rejected') {
         $application->update([
             'status' => 'rejected',
-            // 'reject_reason' => $reason,
+            'candidate_decision' => 'rejected',   // ensure final state
         ]);
     }
 
     return back()->with('status', 'Candidate marked as Rejected.');
 }
+
 
 public function hiredIndex(\Illuminate\Http\Request $request)
 {

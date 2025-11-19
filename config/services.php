@@ -40,6 +40,11 @@ return [
     'url' => env('RESUME_API_URL', 'http://127.0.0.1:8001'),
 ],
 
- 'matcher' => ['url' => env('MATCHER_BASE_URL', 'http://127.0.0.1:8012')],
+ 'matcher' => ['url' => env('MATCHER_BASE_URL', 'https://psychological-criterion-territories-metres.trycloudflare.com')],
+  
+  'ai_metrics' => [
+    'url' => env('AI_METRICS_URL', 'http://127.0.0.1:8025'),
+    'key' => env('METRICS_API_KEY'),
+],
 
 ];

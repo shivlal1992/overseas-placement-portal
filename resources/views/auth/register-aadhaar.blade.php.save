@@ -1,0 +1,1107 @@
+{{-- Candidate Registration — Landing-themed (neo-glass) --}}
+@extends('layouts.auth-wide')
+
+@section('title', 'Candidate Registration')
+
+@push('styles')
+<style>
+  :root{
+    /* Landing palette */
+    --hp-navy: #0b1e59;         /* deep header blue fallback */
+    --hero-blue: #1e3a8a;       /* ~blue-900 */
+    --hero-blue-2:#1d4ed8;      /* ~blue-700 for accents */
+    --cyan: #06b6d4;            /* cyan accent */
+    --violet: #7c3aed;          /* glow violet */
+    --amber: #f59e0b;           /* glow amber */
+    --slate-900:#0f172a;
+    --slate-700:#334155;
+    --slate-600:#475569;
+    --slate-500:#64748b;
+
+    --card-bg: rgba(255,255,255,.94);
+    --card-bd: rgba(15,23,42,.08);
+    --ring: #2563eb;
+    --shadow-1: 0 24px 60px rgba(2,6,23,.14), 0 10px 26px rgba(2,6,23,.10);
+  }
+
+  html, body { min-height:100%; }
+  body{
+    background:
+      radial-gradient(1200px 600px at 10% -10%, rgba(124,58,237,.07), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(6,182,212,.07), transparent 55%),
+      linear-gradient(180deg, #f7f9fc 0%, #ffffff 100%);
+    background-color:#f7f9fc !important;
+    overflow-x: clip;
+  }
+
+  /* ===== HERO (mirrors landing) ===== */
+  .neo-hero{
+    position: relative;
+    min-height: 220px;
+    display: grid; place-items: center;
+    margin-bottom: 18px;
+    overflow: hidden;
+  }
+  .neo-hero-bg{
+    position:absolute; inset:0; z-index:-2;
+    background-image:url('https://images.unsplash.com/photo-1521208917413-8e10345c6e16?ixlib=rb-4.0.3&q=80&fm=jpg&crop=entropy');
+    background-size:cover; background-position:center;
+    transform: scale(1.02);
+  }
+  .neo-hero-shade{
+    position:absolute; inset:0; z-index:-1;
+    background: linear-gradient(to bottom, rgba(30,58,138,.92), rgba(30,58,138,.84), rgba(30,58,138,.86));
+  }
+  .neo-hero-blob{ position:absolute; filter:blur(70px); opacity:.28; pointer-events:none; }
+  .blob-a{ width:34rem; height:34rem; border-radius:9999px; background:var(--violet); top:-8rem; left:-8rem; }
+  .blob-b{ width:38rem; height:38rem; border-radius:9999px; background:var(--cyan); bottom:-10rem; right:-10rem; }
+
+  .hero-inner{ position:relative; text-align:center; color:#fff; padding: 32px 16px; max-width: 960px; }
+  .hero-title{
+    font-weight: 800; letter-spacing: -0.02em; line-height:1.1;
+    font-size: clamp(28px, 4.2vw, 40px);
+    text-shadow: 0 10px 28px rgba(0,0,0,.35);
+    margin: 0 0 6px;
+  }
+  .hero-gradient{
+    background: linear-gradient(90deg, #fbbf24, #ffffff, #26bbcc);  
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .hero-sub{ font-size: clamp(14px, 2vw, 18px); opacity:.95; text-shadow: 0 6px 18px rgba(0,0,0,.35); margin:0; }
+  .hero-ribbon{
+    margin: 14px auto 0;
+    width: min(1100px, 92%);
+    border-radius: 18px;
+    background: linear-gradient(180deg, rgba(255,255,255,.25), rgba(255,255,255,.14));
+    border: 1px solid rgba(255,255,255,.28);
+    backdrop-filter: blur(10px);
+    color:#eaf2ff;
+    padding: 8px 14px;
+    font-weight:700;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.25);
+  }
+
+  /* ===== Container under hero ===== */
+  .neo-wrap{ margin-top: -18px; }
+
+  /* ===== Glowy card ===== */
+  .card-soft{
+    background: var(--card-bg);
+    border:1px solid var(--card-bd);
+    border-radius: 20px;
+    box-shadow: var(--shadow-1);
+    backdrop-filter: blur(12px) saturate(130%);
+  }
+  .card-soft--halo::before{
+    content:""; position:absolute; inset:-14px; border-radius: 28px; z-index:-1;
+    background:
+      radial-gradient(70% 50% at 18% -10%, rgba(255,255,255,.6), transparent 60%),
+      radial-gradient(60% 50% at 95% 85%, rgba(165,243,252,.45), transparent 60%);
+    filter: blur(22px);
+  }
+
+  /* ===== Stepper (pill style) ===== */
+  .stepper{ display:flex; flex-wrap:wrap; gap:.5rem; justify-content:center; margin: 6px auto 14px; }
+  .stepper .step{
+    padding:.45rem .75rem; border-radius:999px; font-weight:700; font-size:.9rem;
+    background:#fff; color:var(--slate-700); border:1px solid #e2e8f0;
+  }
+  .stepper .step.active{
+    background: linear-gradient(90deg,#2563eb,#0ea5e9); color:#fff; border-color:#2563eb;
+    box-shadow:0 10px 22px rgba(37,99,235,.28);
+  }
+  .stepper .step.done{ background:#16a34a; color:#fff; border-color:#16a34a; }
+
+  /* ===== Section title ===== */
+  .section-title{
+    display:flex; align-items:center; gap:.6rem; font-weight:800; color:var(--slate-900);
+  }
+  .section-title::before{
+    content:""; width:10px; height:10px; border-radius:50%;
+    background: var(--cyan); box-shadow:0 0 0 8px rgba(6,182,212,.16);
+  }
+
+  /* ===== Inputs & focus ===== */
+  .form-control, .form-select, .form-check-input{ border-radius:.8rem !important; border-color:#dbe2ea; }
+  .form-control:focus, .form-select:focus{
+    box-shadow:0 0 0 .25rem rgba(37,99,235,.16); border-color:var(--ring);
+  }
+
+  /* ===== Pills for segmented radios ===== */
+  .segmented .form-check{ margin-right:.5rem; margin-bottom:.5rem; }
+  .segmented .form-check-input{ display:none; }
+  .segmented .form-check-label{
+    cursor:pointer; padding:.55rem .9rem; border:1px solid #cbd5e1; border-radius:999px;
+    background:#fff; color:var(--slate-900); font-weight:700;
+    transition: all .15s ease;
+  }
+  .segmented .form-check-input:checked + .form-check-label{
+    background: linear-gradient(90deg,#2563eb,#0ea5e9);
+    color:#fff; border-color:#2563eb;
+    box-shadow:0 10px 22px rgba(37,99,235,.28);
+  }
+
+  /* ===== Buttons ===== */
+  .btn{ border-radius:.9rem }
+  .btn-primary{
+    background: linear-gradient(90deg,#2563eb,#0ea5e9);
+    border: none;
+    box-shadow:0 10px 22px rgba(37,99,235,.28);
+  }
+  .btn-primary:hover{ filter:brightness(1.05); }
+  .btn-success{ box-shadow:0 10px 22px rgba(16,185,129,.22) }
+
+  /* Misc helpers */
+  .image-preview{ width:110px; height:110px; object-fit:cover; border-radius:12px; border:1px solid #e2e8f0; display:none; }
+  .chip{ display:inline-flex; align-items:center; gap:.35rem; padding:.25rem .6rem; border-radius:999px; font-size:.8rem; border:1px solid #dbeafe; color:#1e293b; background:#eff6ff; }
+  .subtle{ color: var(--slate-600); }
+  /* ===== Page background: soft, neutral (no bright blue gutters) ===== */
+
+
+/* ===== Hero: higher contrast & on-brand ===== */
+.neo-hero { margin-bottom: 10px; }
+
+/* Keep the same image but let the overlay do the work */
+.neo-hero-bg { filter: saturate(105%) brightness(.98); }
+
+.neo-hero-shade{
+  /* darker, neutral overlay for legibility */
+  background:
+    radial-gradient(60% 60% at 50% 0%, rgba(15,23,42,.75), rgba(15,23,42,.55) 60%, rgba(15,23,42,.45) 100%),
+    linear-gradient(180deg, rgba(2,6,23,.72) 0%, rgba(2,6,23,.58) 52%, rgba(2,6,23,.62) 100%);
+}
+
+/* Subtle vignette to separate text from edges */
+.neo-hero::after{
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(2,6,23,.20), transparent 55%);
+}
+
+/* Blobs: lighter/softer */
+.neo-hero-blob { opacity: .18; filter: blur(80px); }
+.blob-a{ background:#7c3aed; }
+.blob-b{ background:#22d3ee; }
+
+/* Title & subtitle: crisper */
+.hero-title{
+  color:#fff;
+  text-shadow: 0 10px 28px rgba(0,0,0,.45), 0 2px 6px rgba(0,0,0,.35);
+}
+.hero-title .hero-gradient{
+  /* keep the accent but stronger opacity against dark */
+  background: linear-gradient(90deg, #fbbf24 0%, #b99898 45%, #21bfd1 100%);
+  -webkit-background-clip:text; background-clip:text; color: transparent;   
+  text-shadow: none;
+}
+.hero-sub{
+  color: rgba(255,255,255,.96);
+  text-shadow: 0 6px 18px rgba(0,0,0,.45);   
+}
+
+/* Ribbon: readable on any photo */
+.hero-ribbon{
+  background: rgba(255,255,255,.92);
+  color:#0f172a;
+  border:1px solid #e2e8f0;
+  box-shadow: 0 10px 26px rgba(2,6,23,.10), inset 0 1px 0 rgba(255,255,255,.65);
+}
+
+/* Stepper pills: a touch more contrast on light bg */
+.stepper .step{ border-color:#e6edf6; color:#1f2937; background:#fff; }
+.stepper .step.active{
+  background: linear-gradient(90deg,#2563eb,#0ea5e9); color:#fff; border-color:#2563eb;
+  box-shadow:0 10px 22px rgba(37,99,235,.28);
+}
+ /* Remove harsh blue applied by layout */
+html, body, .app-bg {
+  background:
+    radial-gradient(1100px 520px at 12% -8%, rgba(124,58,237,.06), transparent 60%),
+    radial-gradient(900px 520px at 100% 0%, rgba(6,182,212,.06), transparent 55%),
+    linear-gradient(180deg, #f7f9fc 0%, #ffffff 100%) !important;
+  background-color: #f7f9fc !important;
+}
+
+/* Hero background - softer, lighter */
+.hero-wrap {
+  position: relative;
+  background: linear-gradient(135deg, #f9fafb 0%, #f0f9ff 100%);
+  border-radius: 16px;
+  padding: 3rem 2rem;
+  text-align: center;
+  margin-bottom: 2rem;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.06);
+}
+
+/* White overlay for readability */
+.hero-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(255,255,255,0.55); /* adjust opacity for balance */
+  z-index: 0;
+}
+
+/* Title */
+.hero-wrap .header-title {
+  position: relative;
+  z-index: 1;
+  font-size: 2rem;
+  font-weight: 800;
+  color: #1e293b; /* solid slate */
+  text-shadow: 0 1px 2px rgba(255,255,255,0.8);
+}
+
+/* Subtitle */
+.hero-wrap p {
+  position: relative;
+  z-index: 1;
+  font-size: 1rem;
+  color: #475569;
+  margin-top: .25rem;
+}
+  
+
+/* Stepper spacing from hero */
+.stepper {
+  margin-top: 1.5rem !important;
+}
+
+.hero-text {
+  display: inline-block;
+  padding: 1rem 2rem;
+  background: rgba(255,255,255,0.85);  /* ensures readability */
+  border-radius: 12px;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.05);
+}
+
+.hero-text h2 {
+  font-size: 2.2rem;
+  font-weight: 800;
+  color: #1e293b; /* dark slate */
+  margin-bottom: .5rem;
+}
+
+/* Highlight Candidate */
+.hero-text h2 span {
+  color: #f59e0b; /* amber / golden accent */
+}
+
+/* Subtitle */
+.hero-text p {
+  font-size: 1rem;
+  color: #475569;
+  margin: 0;
+}      
+.license-details {
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    max-height .45s cubic-bezier(.2,.8,.2,1),
+    opacity .32s ease,
+    transform .32s ease;
+}
+.license-details.is-open {
+  max-height: 900px; /* adjust if content grows */
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Active button glow */
+.btn-check:checked + .btn {
+  box-shadow: 0 8px 24px rgba(37,99,235,.25);
+  transform: translateY(-1px);
+  transition: box-shadow .25s ease, transform .25s ease;
+}
+/* Hide "Previous / Save & Next" rows inside each .form-step card */
+.form-step > .d-flex.justify-content-between {
+  display: none !important;
+}
+.wizard-footer{
+  position: sticky;           /* stays at the bottom while scrolling */
+  bottom: 0;
+  z-index: 40;
+  padding: 12px 0;
+  border-top: 1px solid rgba(15,23,42,.08);
+  background: rgba(255,255,255,.85);
+  backdrop-filter: blur(8px) saturate(140%);
+  box-shadow: 0 -10px 24px rgba(2,6,23,.06);
+}
+@supports not (backdrop-filter: blur(8px)) {
+  .wizard-footer{ background:#fff; }
+}
+
+/* Optional: hide "Previous" entirely on the first step */
+.wizard-footer .invisible { visibility: hidden !important; }
+
+/* Language cards */
+.lang-list{ display:grid; gap:12px; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); }
+.lang-card{
+  border:1px solid #e6edf6; border-radius:16px; background:#fff;
+  box-shadow:0 6px 18px rgba(2,6,23,.06); padding:14px 14px 12px;
+}
+.lang-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+.lang-name{
+  font-weight:800; color:#0f172a; letter-spacing:.2px; display:flex; align-items:center; gap:.5rem;
+}
+.lang-chip{
+  width:10px; height:10px; border-radius:999px; background:#22d3ee;
+  box-shadow:0 0 0 6px rgba(34,211,238,.16);
+}
+.lang-remove{
+  border:none; background:transparent; color:#64748b; padding:4px 6px; border-radius:8px;
+}
+.lang-remove:hover{ color:#ef4444; background:#fee2e2; }
+
+/* Pill toggles */
+.pills{ display:flex; flex-wrap:wrap; gap:8px; }
+.pill{
+  user-select:none; cursor:pointer; font-weight:700; border-radius:999px; padding:.45rem .8rem;
+  border:1px solid #cbd5e1; background:#fff; color:#0f172a; transition:.15s ease;
+}
+.pill.active{
+  background:linear-gradient(90deg,#2563eb,#0ea5e9); border-color:#2563eb; color:#fff;
+  box-shadow:0 10px 22px rgba(37,99,235,.28);
+}
+.pill small{ opacity:.9; font-weight:600; }
+ 
+  
+</style>
+@endpush
+
+
+@section('content')
+  {{-- HERO --}}
+  <section class="neo-hero">
+    <div class="neo-hero-bg"></div>
+    <div class="neo-hero-shade"></div>
+    <div class="neo-hero-blob blob-a"></div>
+    <div class="neo-hero-blob blob-b"></div>
+
+    <div class="hero-inner">
+      <h1 class="hero-title">
+        Create your <span class="hero-gradient">Candidate Profile</span>
+      </h1>
+      <p class="hero-sub">Complete the steps below to register. Your data is protected.</p>
+      <div class="hero-ribbon">Step-by-step guided form • Save &amp; continue later • Guided autofill via Aadhaar QR</div>
+    </div>
+  </section>
+
+  {{-- CONTENT --}}
+  <div class="container neo-wrap pb-4">
+    <!-- Stepper -->
+    <div class="stepper" aria-label="Form steps">
+      <div class="step" data-step-pill="0">Profile & Address</div>
+      <div class="step" data-step-pill="1">Driving License</div>
+      <div class="step" data-step-pill="2">Qualification & Work</div>
+      <div class="step" data-step-pill="3">Languages</div>
+      <div class="step" data-step-pill="4">Job Role & Skills</div>
+    </div>
+
+    <form
+      action="{{ route('register.store') }}"
+      method="POST"
+      enctype="multipart/form-data"
+      class="needs-validation"
+      novalidate
+      autocomplete="on"
+      data-csrf="{{ csrf_token() }}"
+    >
+      @csrf
+
+      {{-- Flash/validation --}}
+      @if ($errors->any())
+        <div class="alert alert-danger mb-3">
+          <div class="fw-bold">Please fix the following:</div>
+          <ul class="mb-0">
+            @foreach ($errors->all() as $error)
+              <li>{{ $error }}</li>
+            @endforeach
+          </ul>
+        </div>
+      @endif
+
+      @if (session('success'))
+        <div class="alert alert-success mb-3">{{ session('success') }}</div>
+      @endif
+
+      {{-- ===== STEP 1 ===== --}}
+      <div class="position-relative card-soft card-soft--halo p-3 p-md-4 mb-3 form-step" role="group" aria-labelledby="step1-title">
+        <div class="section-title mb-3" id="step1-title">Profile &amp; Basic Details</div>
+
+        {{-- Aadhaar QR Upload --}}
+        <div class="mb-4">
+          <label for="qr_image" class="form-label fw-semibold">Upload Aadhaar QR</label>
+          <div class="input-group">
+            <input type="file" id="qr_image" class="form-control" accept="image/png,image/jpeg,image/webp" aria-describedby="qr_help">
+            <button type="button" id="scan_qr" class="btn btn-primary">Scan &amp; Autofill</button>
+          </div>
+          <div id="qr_help" class="form-text mt-1">
+            <span class="chip">Max 2 MB</span>
+            <span class="chip">PNG / JPG / WEBP</span>
+          </div>
+          <div class="spinner-border spinner-border-sm text-primary d-none mt-2" id="qr_spinner" role="status" aria-live="polite" aria-label="Scanning"></div>
+        </div>
+
+        {{-- Profile Picture --}}
+        <div class="mb-4">
+          <label for="profile_image" class="form-label fw-semibold">Profile Picture</label>
+          <div class="input-group">
+              <input type="file" name="profile_image" id="profile_image" class="form-control" accept="image/*"></div>
+          <div id="pp_help" class="form-text">Recent passport-size photo (Max 2 MB)</div>
+          <img id="profile_preview" class="image-preview mt-2" alt="Profile preview">
+        </div>
+
+        {{-- Basic Details --}}
+        <div class="row g-3">
+          <div class="col-md-4">
+            <div class="form-floating">
+              <input type="text" name="First_Name" id="first_name" class="form-control" placeholder="First Name" required maxlength="80" autocomplete="given-name">
+              <label for="first_name">First Name <span class="text-danger">*</span></label>
+              <div class="invalid-feedback">Please enter first name.</div>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="form-floating">
+              <input type="text" name="Middle_Name" id="middle_name" class="form-control" placeholder="Middle Name" maxlength="80" autocomplete="additional-name">
+              <label for="middle_name">Middle Name</label>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="form-floating">
+              <input type="text" name="Last_Name" id="last_name" class="form-control" placeholder="Last Name" required maxlength="80" autocomplete="family-name">
+              <label for="last_name">Last Name <span class="text-danger">*</span></label>
+              <div class="invalid-feedback">Please enter last name.</div>
+            </div>
+          </div>
+
+          {{-- Gender --}}
+          <div class="col-md-6">
+            <label class="form-label d-block">Gender <span class="text-danger">*</span></label>
+            <div class="segmented">
+              <div class="form-check form-check-inline">
+                <input class="form-check-input" id="gender_m" type="radio" name="Gender" value="Male" required>
+                <label class="form-check-label" for="gender_m">Male</label>
+              </div>
+              <div class="form-check form-check-inline">
+                <input class="form-check-input" id="gender_f" type="radio" name="Gender" value="Female">
+                <label class="form-check-label" for="gender_f">Female</label>
+              </div>
+              <div class="form-check form-check-inline">
+                <input class="form-check-input" id="gender_o" type="radio" name="Gender" value="Other">
+                <label class="form-check-label" for="gender_o">Other</label>
+              </div>
+            </div>
+            <div class="form-text">Select one.</div>
+          </div>
+
+          {{-- Phones --}}
+          <div class="col-md-6">
+            <label class="form-label">Mobile Number <span class="text-danger">*</span></label>
+            <div class="input-group">
+              <span class="input-group-text">+91</span>
+              <input type="tel" name="Mobile_Number" class="form-control" placeholder="10-digit mobile" required inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="tel-national">
+            </div>
+            <div class="invalid-feedback d-block">Enter a valid 10-digit mobile number.</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Whatsapp Number <span class="text-danger">*</span></label>
+            <div class="input-group">
+              <span class="input-group-text">+91</span>
+              <input type="tel" name="Whatsapp_Number" class="form-control" placeholder="10-digit WhatsApp" required inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="tel">
+            </div>
+            <div class="invalid-feedback d-block">Enter a valid 10-digit WhatsApp number.</div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="form-floating">
+              <input type="email" name="Email_ID" id="email_id" class="form-control" placeholder="name@example.com" required maxlength="120" autocomplete="email">
+              <label for="email_id">Email ID <span class="text-danger">*</span></label>
+              <div class="invalid-feedback">Enter a valid email address.</div>
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="form-floating">
+              <input type="date" name="Date_of_Birth" id="dob" class="form-control" placeholder="YYYY-MM-DD" required>
+              <label for="dob">Date of Birth <span class="text-danger">*</span></label>
+              <div class="invalid-feedback">Please select your date of birth.</div>
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="form-floating">
+              <input type="number" name="Height_(in_cms)" id="height" class="form-control" placeholder="Height" min="50" max="300" step="1" required inputmode="numeric">
+              <label for="height">Height (in cms) <span class="text-danger">*</span></label>
+              <div class="invalid-feedback">Enter height between 50 and 300 cm.</div>
+            </div>
+          </div>
+
+          <div class="section-title mt-3 mb-2">Address of the Candidate</div>
+
+          <div class="col-md-6">
+            <div class="form-floating">
+              <input type="text" name="District" id="district" class="form-control" placeholder="District" required maxlength="80" autocomplete="address-level2">
+              <label for="district">District <span class="text-danger">*</span></label>
+              <div class="invalid-feedback">Please enter district.</div>
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="form-floating">
+              <input type="text" name="Tehsil" id="tehsil" class="form-control" placeholder="Tehsil" required maxlength="80">
+              <label for="tehsil">Tehsil <span class="text-danger">*</span></label>
+              <div class="invalid-feedback">Please enter tehsil.</div>
+            </div>
+          </div>
+
+          <div class="col-12">
+            <div class="form-floating">
+              <textarea name="Detail_Address_for_Communication" id="addr" class="form-control" placeholder="As per address proof" style="height: 90px" required maxlength="500" autocomplete="street-address"></textarea>
+              <label for="addr">Detail Address for Communication <span class="text-danger">*</span></label>
+              <div class="invalid-feedback">Please enter communication address.</div>
+            </div>
+            <div class="form-text subtle">As per address proof (Aadhaar/Passport)</div>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label d-block">Passport <span class="text-danger">*</span></label>
+            <div class="segmented">
+              <div class="form-check form-check-inline">
+                <input class="form-check-input" id="passport_yes" type="radio" name="Passport" value="Yes" required>
+                <label class="form-check-label" for="passport_yes">Yes</label>
+              </div>
+              <div class="form-check form-check-inline">
+                <input class="form-check-input" id="passport_no" type="radio" name="Passport" value="No">
+                <label class="form-check-label" for="passport_no">No</label>
+              </div>
+            </div>
+            <div class="invalid-feedback d-block">Please select passport availability.</div>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label">Aadhaar Details <span class="text-danger">*</span></label>
+            <input type="text" name="Aadhaar_Details" class="form-control" inputmode="numeric"
+              placeholder="1234 5678 9012 or NO"
+              pattern="([0-9]{4}\s?[0-9]{4}\s?[0-9]{4})|NO|No|no"
+              maxlength="14" required aria-describedby="aadhaar_help">
+            <div id="aadhaar_help" class="form-text subtle">Enter 12-digit Aadhaar (auto-formats) or 'NO'.</div>
+            <div class="invalid-feedback">Enter valid 12-digit Aadhaar or 'NO'.</div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="form-floating">
+              <input type="text" name="Pincode" id="pin" class="form-control" placeholder="PIN" inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" autocomplete="postal-code">
+              <label for="pin">Pincode</label>
+              <div class="invalid-feedback">Enter a valid 6-digit PIN.</div>
+            </div>
+          </div>
+        </div>
+
+    
+      </div>
+
+      {{-- ===== STEP 2 ===== --}}
+<div class="card-soft card-soft--halo p-4 mb-4 form-step" role="group" aria-labelledby="step2-title">
+  <div class="section-title mb-3" id="step2-title">
+    <i class="bi bi-card-checklist text-primary"></i> Driving License
+  </div>
+
+  <!-- Main choice -->
+  <div class="mb-4">
+    <label class="form-label fw-semibold">Driving License <span class="text-danger">*</span></label>
+    <div class="btn-group w-100" role="group" aria-label="License type">
+      <input type="radio" class="btn-check" name="Driving_License" id="dl_tvl" value="Transport Vehicle License" required>
+      <label class="btn btn-outline-primary" for="dl_tvl">
+        <i class="bi bi-truck"></i> Transport Vehicle
+      </label>
+
+      <input type="radio" class="btn-check" name="Driving_License" id="dl_ntvl" value="Non Transport Vehicle License">
+      <label class="btn btn-outline-primary" for="dl_ntvl">
+        <i class="bi bi-car-front"></i> Non-Transport Vehicle
+      </label>
+
+      <input type="radio" class="btn-check" name="Driving_License" id="dl_none" value="Not Available">
+      <label class="btn btn-outline-secondary" for="dl_none">
+        <i class="bi bi-x-circle"></i> Not Available
+      </label>
+    </div>
+  </div>
+
+  <!-- Transport vehicle details -->
+  <div id="tvl_section" class="license-details" hidden>
+    <h6 class="fw-bold mb-3">Transport Vehicle License Details</h6>
+    <div class="row g-4">
+      <div class="col-md-6">
+        <div class="card border-0 shadow-sm p-3">
+          <h6 class="fw-semibold mb-2"><i class="bi bi-car-front"></i> Light Vehicle</h6>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="tvl_lv_nat" name="National_License_(Light_Vehicle)">
+            <label class="form-check-label" for="tvl_lv_nat">National License</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="tvl_lv_int" name="International_License_(Light_Vehicle)">
+            <label class="form-check-label" for="tvl_lv_int">International License</label>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card border-0 shadow-sm p-3">
+          <h6 class="fw-semibold mb-2"><i class="bi bi-truck-front"></i> Heavy Vehicle</h6>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="tvl_hv_nat" name="National_License_(Heavy_Vehicle)">
+            <label class="form-check-label" for="tvl_hv_nat">National License</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="tvl_hv_int" name="International_License_(Heavy_Vehicle)">
+            <label class="form-check-label" for="tvl_hv_int">International License</label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>  
+
+  <!-- Non-transport vehicle details -->
+  <div id="ntvl_section" class="license-details" hidden>
+    <h6 class="fw-bold mb-3">Non-Transport Vehicle License Details</h6>
+    <div class="row g-4">
+      <div class="col-md-6">
+        <div class="card border-0 shadow-sm p-3">
+          <h6 class="fw-semibold mb-2"><i class="bi bi-bicycle"></i> Motor Cycle</h6>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="ntvl_mc_nat" name="National_License_(Motor_cycle)">
+            <label class="form-check-label" for="ntvl_mc_nat">National License</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="ntvl_mc_int" name="International_License_(Motor_cycle)">
+            <label class="form-check-label" for="ntvl_mc_int">International License</label>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card border-0 shadow-sm p-3">
+          <h6 class="fw-semibold mb-2"><i class="bi bi-car-front-fill"></i> Four Wheeler</h6>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="ntvl_fw_nat" name="National_License_(Four_wheeler)">
+            <label class="form-check-label" for="ntvl_fw_nat">National License</label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="ntvl_fw_int" name="International_License_(Four_wheeler)">
+            <label class="form-check-label" for="ntvl_fw_int">International License</label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Extra info -->
+  <div class="mt-4">
+    <label class="form-label fw-semibold">Other information regarding License (if any)</label>
+    <textarea name="License_Details" class="form-control" rows="2" placeholder="Optional" maxlength="400"></textarea>
+  </div>
+</div>
+       
+      </div>
+
+      {{-- ===== STEP 3 ===== --}}
+      <div class="position-relative card-soft card-soft--halo p-3 p-md-4 mb-3 form-step" role="group" aria-labelledby="step3-title">
+        <div class="section-title mb-3" id="step3-title">Qualifications and Work Experience</div>
+
+        <div class="row g-3">
+          <div class="col-md-6">
+            <div class="form-floating">
+              <select name="Qualification" id="qual" class="form-select" required>
+                <option value="">Please select the highest Qualification</option>
+                <option>10th</option><option>12th</option><option>Graduation</option><option>Post Graduation</option>
+              </select>
+              <label for="qual">Qualification <span class="text-danger">*</span></label>
+              <div class="invalid-feedback">Please select highest qualification.</div>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="form-floating">
+              <input type="text" name="Graduation/Post_Graduation_Details" id="gp_detail" class="form-control" placeholder="Degree - Field - Year" maxlength="140">
+              <label for="gp_detail">Graduation/Post Graduation Details</label>
+              <div class="form-text subtle">Format: Degree – Specific field – Year of completion.</div>
+            </div>
+          </div>
+        </div>
+
+        <hr class="my-4">
+
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label d-block">Previous Work Experience <span class="text-danger">*</span></label>
+            <div class="segmented">
+              <div class="form-check form-check-inline">
+                <input class="form-check-input" id="pwe_yes" type="radio" name="Previous_Work_Experience" value="Yes" required>
+                <label class="form-check-label" for="pwe_yes">Yes</label>
+              </div>
+              <div class="form-check form-check-inline">
+                <input class="form-check-input" id="pwe_no" type="radio" name="Previous_Work_Experience" value="No">
+                <label class="form-check-label" for="pwe_no">No</label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="work_experience_section" class="row g-3 mt-3" style="display: none;">
+          <div class="col-md-6">
+            <div class="form-floating">
+              <input type="number" name="Total_work_experience" id="total_exp" class="form-control" min="0" max="600" step="1" placeholder="Total work experience">
+              <label for="total_exp">Total work experience <span class="text-danger">*</span></label>
+            </div>
+            <div class="form-text subtle">Enter total months (e.g., 18)</div>
+          </div>
+
+          <div class="col-12">
+            <div class="form-floating">
+              <textarea name="National_Work_experience_details" id="nwe" class="form-control" placeholder="Designation - Organization - Duration (months)" style="height: 100px" maxlength="600"></textarea>
+              <label for="nwe">National Work experience details <span class="text-danger">*</span></label>
+            </div>
+            <div class="form-text subtle">If not available please enter 'NA'</div>
+          </div>
+
+          <div class="col-12">
+            <div class="form-floating">
+              <textarea name="International_Work_experience_details" id="iwe" class="form-control" placeholder="Designation - Country - Organization - Duration (months)" style="height: 100px" maxlength="600"></textarea>
+              <label for="iwe">International Work experience details <span class="text-danger">*</span></label>
+            </div>
+            <div class="form-text subtle">If not available please enter 'NA'</div>
+          </div>
+        </div>
+
+       
+      </div>
+
+      {{-- ===== STEP 4 ===== --}}
+      <div class="position-relative card-soft card-soft--halo p-3 p-md-4 mb-3 form-step" role="group" aria-labelledby="step4-title">
+  <div class="section-title mb-3" id="step4-title">Languages Proficiency</div>
+
+  <!-- Language cards container -->
+  <div id="langList" class="lang-list"></div>
+
+  <!-- Add language -->
+  <div class="row g-2 align-items-end mt-2">
+    <div class="col-md-6">
+      <label class="form-label fw-semibold">Add another language</label>
+      <input id="langInput" class="form-control" list="langSuggest" placeholder="Type a language and press Add">
+      <datalist id="langSuggest">
+        <option value="Assamese"></option><option value="Bengali"></option><option value="English"></option>
+        <option value="Gujarati"></option><option value="Hindi"></option><option value="Kannada"></option>
+        <option value="Kashmiri"></option><option value="Konkani"></option><option value="Maithili"></option>
+        <option value="Malayalam"></option><option value="Manipuri"></option><option value="Marathi"></option>
+        <option value="Nepali"></option><option value="Odia"></option><option value="Punjabi"></option>
+        <option value="Santali"></option><option value="Sindhi"></option><option value="Tamil"></option>
+        <option value="Telugu"></option><option value="Urdu"></option><option value="Arabic"></option>
+        <option value="French"></option><option value="German"></option><option value="Spanish"></option>
+        <option value="Portuguese"></option><option value="Russian"></option><option value="Chinese"></option>
+        <option value="Japanese"></option><option value="Korean"></option>
+      </datalist>
+    </div>
+    <div class="col-md-3">
+      <button type="button" id="btnAddLang" class="btn btn-primary w-100">+ Add</button>
+    </div>
+  </div>
+
+  <!-- Hidden store (same name/id as before) -->
+  <textarea name="Languages_Known" id="languages_known_store" class="d-none" aria-hidden="true"></textarea>
+
+  <div class="mt-3">
+    <label class="form-label">Other Languages and Certifications</label>
+    <textarea name="Other_Languages_and_Certifications" class="form-control" rows="2"
+      placeholder="Language – Proficiency (Read, Write, Speak) – Certification (if any)" maxlength="600"></textarea>
+    <div class="form-text subtle">Example: French – Read, Speak – DELF A2</div>
+  </div>
+</div>
+  
+
+      {{-- ===== STEP 5 ===== --}}
+      <div class="position-relative card-soft card-soft--halo p-3 p-md-4 form-step" role="group" aria-labelledby="step5-title">
+        <div class="section-title mb-3" id="step5-title">Job Role and Skills</div>
+
+        <div class="row g-3">
+          <div class="col-md-6">
+            <div class="form-floating">
+              <select name="Preferred_Job_Role" id="job_role" class="form-select" required>
+                <option value="">Select a role</option>
+                <option>Carpenter</option><option>Cashiers</option><option>Cleaner</option>
+                <option>Conceirge</option><option>Construction Worker</option><option>Crane Operator</option>
+                <option>Delivery Personel</option><option>Doctor</option><option>Drilling Supervisor</option>
+                <option>Driver (Heavy Vehicle)</option><option>Driver (Light Vehicle)</option><option>Electrician</option>
+                <option>Freight and Cargo Handler</option><option>Ground Staff</option><option>Hotel Manager</option>
+                <option>House Helper</option><option>Mason</option><option>Medical Technician</option>
+                <option>Motor Cycle rider</option><option>Nurse</option><option>Painter</option>
+                <option>Pharmacist</option><option>Pipeline technician</option><option>Plumber</option>
+                <option>Rig Operator</option><option>Security Guard</option><option>Site Supervisor</option>
+                <option>Tour guide</option><option>Waiter</option><option>Welder</option>
+              </select>
+              <label for="job_role">Preferred Job Role <span class="text-danger">*</span></label>
+              <div class="invalid-feedback">Please select preferred role.</div>
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="form-floating">
+              <textarea name="Additional_Skills" id="skills" class="form-control" placeholder="Your answer" style="height: 90px" maxlength="600"></textarea>
+              <label for="skills">Additional Skills</label>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="wizardFooter" class="wizard-footer">
+  <div class="container d-flex align-items-center justify-content-between gap-2">
+    <button type="button" id="btnPrev"  class="btn btn-secondary btn-lg">Previous</button>
+    <div class="ms-auto">
+      <button type="button" id="btnNext"   class="btn btn-primary btn-lg">Save &amp; Next</button>
+      <button type="submit" id="btnSubmit" class="btn btn-success btn-lg d-none">Register</button>
+    </div>
+  </div>
+</div>   
+    </form>
+    <!-- Wizard footer (sticky bottom) -->
+
+
+  </div>
+@endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const form = document.querySelector('form.needs-validation');
+  if (!form) return;
+
+  form.addEventListener('submit', (e) => {
+    if (!form.checkValidity()) {
+      e.preventDefault(); e.stopPropagation(); form.classList.add('was-validated');
+      const bad = form.querySelector(':invalid');
+      if (bad) { bad.scrollIntoView({ behavior: 'smooth', block: 'center' }); bad.focus({ preventScroll: true }); }
+    }
+  }, true);
+});
+</script>
+
+<script>
+(() => {
+  const $  = (s, r=document)=>r.querySelector(s);
+  const $$ = (s, r=document)=>Array.from(r.querySelectorAll(s));
+
+  // Steps & pills
+  const steps = $$('.form-step');
+  const pills = $$('[data-step-pill]');
+  let currentStep = 0;
+
+  // Footer controls
+  const btnPrev   = $('#btnPrev');
+  const btnNext   = $('#btnNext');
+  const btnSubmit = $('#btnSubmit');
+
+  function setStepperUI(){
+    pills.forEach((p,i)=>{
+      p.classList.remove('active','done');
+      if(i < currentStep) p.classList.add('done');
+      if(i === currentStep) p.classList.add('active');
+    });
+  }
+
+  function showStep(i){
+    steps.forEach((st,idx)=> st.style.display = (idx===i ? 'block' : 'none'));
+    currentStep = i;
+    setStepperUI();
+    updateFooter();
+    // Ensure footer is visible (especially after dynamic height changes)
+    document.getElementById('wizardFooter')?.scrollIntoView({block:'end'});
+  }
+
+  function updateFooter(){
+    // First step: hide/disable Previous
+    btnPrev.classList.toggle('invisible', currentStep === 0);
+    btnPrev.disabled = (currentStep === 0);
+
+    // Last step: show Register, hide Next
+    const isLast = (currentStep === steps.length - 1);
+    btnNext.classList.toggle('d-none', isLast);
+    btnSubmit.classList.toggle('d-none', !isLast);
+  }
+
+  // Footer actions
+  btnPrev?.addEventListener('click', () => {
+    if (currentStep > 0) showStep(currentStep - 1);
+  });
+  btnNext?.addEventListener('click', () => {
+    if (currentStep < steps.length - 1) showStep(currentStep + 1);
+  });
+
+  // Init
+  showStep(0);
+})();
+</script>
+<script>
+(function(){
+  // Initial languages (English & Hindi, none selected)
+  const initial = [
+    {name:'English', read:false, write:false, speak:false},
+    {name:'Hindi',   read:false, write:false, speak:false},
+  ];
+
+  const langList = document.getElementById('langList');
+  const store    = document.getElementById('languages_known_store');
+  const addBtn   = document.getElementById('btnAddLang');
+  const input    = document.getElementById('langInput');
+
+  // State
+  let langs = [...initial];
+
+  function normalizeLabel(s){ return (s||'').trim().replace(/\s+/g,' ').replace(/^./,c=>c.toUpperCase()); }
+
+  function render(){
+    langList.innerHTML = '';
+    langs.forEach((L, idx) => {
+      const card = document.createElement('div');
+      card.className = 'lang-card';
+      card.innerHTML = `
+        <div class="lang-head">
+          <div class="lang-name">
+            <span class="lang-chip"></span>${L.name}
+          </div>
+          <button type="button" class="lang-remove" data-remove="${idx}" title="Remove">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+        <div class="pills" data-idx="${idx}">
+          <span class="pill ${L.read  ? 'active':''}"  data-skill="read">Read</span>
+          <span class="pill ${L.write ? 'active':''}" data-skill="write">Write</span>
+          <span class="pill ${L.speak ? 'active':''}" data-skill="speak">Speak</span>
+        </div>
+      `;
+      langList.appendChild(card);
+    });
+
+    // Serialize to hidden store (same format you were using)
+    const out = langs
+      .map(L => {
+        const skills = [];
+        if (L.read)  skills.push('Read');
+        if (L.write) skills.push('Write');
+        if (L.speak) skills.push('Speak');
+        return skills.length ? `${L.name}: ${skills.join(', ')}` : '';
+      })
+      .filter(Boolean)
+      .join(' | ');
+    store.value = out;
+  }
+
+  // Toggle a pill
+  langList.addEventListener('click', (e)=>{
+    const pill = e.target.closest('.pill');
+    if (!pill) return;
+    const wrap = pill.closest('.pills');
+    const idx  = +wrap.dataset.idx;
+    const skill= pill.dataset.skill;
+    langs[idx][skill] = !langs[idx][skill];
+    render();
+  });
+
+  // Remove a language
+  langList.addEventListener('click', (e)=>{
+    const btn = e.target.closest('[data-remove]');
+    if (!btn) return;
+    const idx = +btn.dataset.remove;
+    langs.splice(idx,1);
+    render();
+  });
+
+  // Add language
+  addBtn.addEventListener('click', ()=>{
+    const name = normalizeLabel(input.value);
+    if (!name) return input.focus();
+    if (langs.some(l => l.name.toLowerCase() === name.toLowerCase())) {
+      input.value=''; return;
+    }
+    langs.push({name, read:false, write:false, speak:false});
+    input.value='';
+    render();
+  });
+
+  // Enter to add
+  input.addEventListener('keydown', (e)=>{
+    if (e.key === 'Enter') { e.preventDefault(); addBtn.click(); }
+  });
+
+  render(); // initial paint
+})();
+</script>
+<script>
+/* Work experience reveal */
+(function () {
+  const yes = document.getElementById('pwe_yes');
+  const no  = document.getElementById('pwe_no');
+  const box = document.getElementById('work_experience_section');
+
+  // fields inside the section that should become required when visible
+  const totalExp = document.getElementById('total_exp');
+  const nWE      = document.getElementById('nwe');  // National
+  const iWE      = document.getElementById('iwe');  // International
+
+  function setRequired(on) {
+    if (totalExp) totalExp.required = on;
+    if (nWE)      nWE.required      = on;
+    if (iWE)      iWE.required      = on;
+  }
+
+  function sync() {
+    const show = !!(yes && yes.checked);
+    if (box) box.style.display = show ? 'flex' : 'none';
+    setRequired(show);
+  }
+
+  [yes, no].forEach(r => r && r.addEventListener('change', sync));
+
+  // initialize (handles back/forward cache and server-side old input)
+  sync();
+})();
+</script>
+  
+<script>
+(function(){
+  const tvl  = document.getElementById('tvl_section');
+  const ntvl = document.getElementById('ntvl_section');
+
+  const rTVL  = document.getElementById('dl_tvl');
+  const rNTVL = document.getElementById('dl_ntvl');
+  const rNone = document.getElementById('dl_none');
+
+  function openSection(el){
+    if (!el) return;
+    el.hidden = false;
+    void el.offsetHeight;  // trigger reflow
+    el.classList.add('is-open');
+  }
+  function closeSection(el){
+    if (!el) return;
+    el.classList.remove('is-open');
+    setTimeout(() => { el.hidden = true; }, 420);
+  }
+
+  function sync(){
+    if (rTVL.checked){
+      openSection(tvl); closeSection(ntvl);
+    } else if (rNTVL.checked){
+      openSection(ntvl); closeSection(tvl);
+    } else {
+      closeSection(tvl); closeSection(ntvl);
+    }
+  }
+
+  [rTVL, rNTVL, rNone].forEach(r => r && r.addEventListener('change', sync));
+
+  // Initialize
+  if (tvl)  tvl.hidden = true;
+  if (ntvl) ntvl.hidden = true;
+  sync();
+})();
+</script>  
+@endpush
+  

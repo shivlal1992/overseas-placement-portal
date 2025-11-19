@@ -58,12 +58,14 @@
   @php
     $role        = auth()->check() ? (auth()->user()->role ?? 'user') : 'guest';
     $isCandidate = in_array($role, ['user','candidate','guest']);
-    $isRecruiter = in_array($role, ['recruiter','admin']);
+    $isRecruiter = ($role === 'recruiter');   // ← recruiter only
+    $isAdmin     = ($role === 'admin');       // ← admin separated
 
     $isJobs      = request()->routeIs('jobs.*');
     $isApps      = request()->routeIs('applications.*') || request()->routeIs('jobs.applications*');
     $isProfile   = request()->routeIs('candidates.*') || request()->routeIs('recruiter.profile');
-    $isDash      = request()->routeIs('recruiter.dashboard');
+    $isDash      = request()->routeIs('recruiters.dashboard');
+    $isDashAdmin = request()->routeIs('admin.*') || request()->routeIs('admin.dashboard');
   @endphp
 
   <header class="navbar-wrap">
@@ -75,21 +77,41 @@
           <i class="fa fa-briefcase"></i>
         </span>
         <div class="ms-2">
-          <div class="brand-title">{{ $isRecruiter ? 'Recruiter Portal' : 'Apply for Jobs' }}</div>
-          <div class="brand-sub hidden sm:block">{{ $isRecruiter ? 'Hire globally, faster' : 'Discover overseas roles' }}</div>
+          <div class="brand-title">
+            @if($isAdmin)
+              Admin Console
+            @elseif($isRecruiter)
+              Recruiter Portal
+            @else
+              Apply for Jobs
+            @endif
+          </div>
+          <div class="brand-sub hidden sm:block">
+            @if($isAdmin)
+              Platform management
+            @elseif($isRecruiter)
+              Hire globally, faster
+            @else
+              Discover overseas roles
+            @endif
+          </div>
         </div>
       </a>
 
       {{-- Desktop Nav --}}
       <nav class="hidden md:flex items-center gap-2">
-        @if($isRecruiter)
-          <a href="{{ route('recruiter.jobs.index') }}" class="nav-pill {{ request()->routeIs('recruiter.jobs.index') ? 'active' : '' }}">
+        @if($isAdmin)
+          <a href="{{ route('admin.dashboard') }}" class="nav-pill {{ $isDashAdmin ? 'active' : '' }}">
+            <i class="fa fa-gauge-high"></i> Dashboard
+          </a>
+        @elseif($isRecruiter)
+          <a href="{{ route('jobs.create') }}" class="nav-pill {{ request()->routeIs('jobs.create') ? 'active' : '' }}">
             <i class="fa fa-briefcase"></i> Jobs
           </a>
-          <a href="{{ route('recruiter.jobs.create') }}" class="nav-pill {{ request()->routeIs('recruiter.jobs.create') ? 'active' : '' }}">
+          <a href="{{ route('jobs.create') }}" class="nav-pill {{ request()->routeIs('jobs.create') ? 'active' : '' }}">
             <i class="fa fa-square-plus"></i> Post a Job
           </a>
-          <a href="{{ route('recruiter.dashboard') }}" class="nav-pill {{ $isDash ? 'active' : '' }}">
+          <a href="{{ route('recruiters.dashboard') }}" class="nav-pill {{ $isDash ? 'active' : '' }}">
             <i class="fa fa-chart-line"></i> Dashboard
           </a>
         @else
@@ -99,8 +121,8 @@
           <a href="{{ route('jobs.browse') }}" class="nav-pill {{ $isApps ? 'active' : '' }}">
             <i class="fa fa-folder-open"></i> My Applications
           </a>
-          <a href="{{ route('candidates.profile') }}" class="nav-pill {{ $isProfile ? 'active' : '' }}">
-            <i class="fa fa-user-circle"></i> Profile
+          <a href="{{ route('candidates.dashboard') }}" class="nav-pill {{ $isProfile ? 'active' : '' }}">
+            <i class="fa fa-user-circle"></i> Dashboard
           </a>
         @endif
       </nav>
@@ -109,10 +131,10 @@
       <div class="hidden md:flex items-center gap-3">
         @auth
           @if($isRecruiter)
-            <a href="{{ route('recruiter.profile') }}" class="inline-flex items-center gap-2 rounded-xl px-3 py-1.5 font-semibold bg-white/70 hover:bg-white ring-1 ring-slate-200 text-slate-800">
+            <a href="{{ route('recruiters.profile.edit') }}" class="inline-flex items-center gap-2 rounded-xl px-3 py-1.5 font-semibold bg-white/70 hover:bg-white ring-1 ring-slate-200 text-slate-800">
               <i class="fa fa-user-gear"></i> Profile
             </a>
-          @else
+          @elseif($isCandidate)
             <a href="{{ route('candidates.profile') }}" class="inline-flex items-center gap-2 rounded-xl px-3 py-1.5 font-semibold bg-white/70 hover:bg-white ring-1 ring-slate-200 text-slate-800">
               <i class="fa fa-user"></i> Profile
             </a>
@@ -140,10 +162,14 @@
           <div class="rounded-2xl bg-white/95 backdrop-blur ring-1 ring-slate-200 p-3 shadow-lg">
             {{-- Links --}}
             <div class="grid gap-2 mb-3">
-              @if($isRecruiter)
-                <a href="{{ route('recruiter.jobs.index') }}" class="nav-pill {{ request()->routeIs('recruiter.jobs.index') ? 'active' : '' }}"><i class="fa fa-briefcase"></i> Jobs</a>
-                <a href="{{ route('recruiter.jobs.create') }}" class="nav-pill {{ request()->routeIs('recruiter.jobs.create') ? 'active' : '' }}"><i class="fa fa-square-plus"></i> Post a Job</a>
-                <a href="{{ route('recruiter.dashboard') }}" class="nav-pill {{ $isDash ? 'active' : '' }}"><i class="fa fa-chart-line"></i> Dashboard</a>
+              @if($isAdmin)
+                <a href="{{ route('admin.dashboard') }}" class="nav-pill {{ $isDashAdmin ? 'active' : '' }}">
+                  <i class="fa fa-gauge-high"></i> Dashboard
+                </a>
+              @elseif($isRecruiter)
+                <a href="{{ route('jobs.create') }}" class="nav-pill {{ request()->routeIs('recruiter.jobs.create') ? 'active' : '' }}"><i class="fa fa-briefcase"></i> Jobs</a>
+                <a href="{{ route('jobs.create') }}" class="nav-pill {{ request()->routeIs('jobs.create') ? 'active' : '' }}"><i class="fa fa-square-plus"></i> Post a Job</a>
+                <a href="{{ route('recruiters.dashboard') }}" class="nav-pill {{ $isDash ? 'active' : '' }}"><i class="fa fa-chart-line"></i> Dashboard</a>
               @else
                 <a href="{{ route('jobs.browse') }}" class="nav-pill {{ $isJobs ? 'active' : '' }}"><i class="fa fa-magnifying-glass"></i> Browse Jobs</a>
                 <a href="{{ route('jobs.browse') }}" class="nav-pill {{ $isApps ? 'active' : '' }}"><i class="fa fa-folder-open"></i> My Applications</a>
@@ -154,8 +180,8 @@
             <div class="grid gap-2">
               @auth
                 @if($isRecruiter)
-                  <a href="{{ route('recruiter.profile') }}" class="btn-ghost"><i class="fa fa-user-gear"></i> Profile</a>
-                @else
+                  <a href="{{ route('recruiters.profile.edit') }}" class="btn-ghost"><i class="fa fa-user-gear"></i> Profile</a>
+                @elseif($isCandidate)
                   <a href="{{ route('candidates.profile') }}" class="btn-ghost"><i class="fa fa-user"></i> Profile</a>
                 @endif
                 <form method="POST" action="{{ route('logout') }}">
@@ -187,4 +213,3 @@
   @stack('scripts')
 </body>
 </html>
-   

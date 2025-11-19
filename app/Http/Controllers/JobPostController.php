@@ -54,13 +54,26 @@ class JobPostController extends Controller
         })
         ->orderByDesc('jp.created_at');
 
-    // join applications if the FK exists, else return 0 as applications_count
+       // join applications if the FK exists, else return 0 as applications_count
     if ($appFk) {
         $query->leftJoin('job_applications as ja', "ja.$appFk", '=', 'jp.id')
-              ->groupBy('jp.id')
-              ->select('jp.*', \Illuminate\Support\Facades\DB::raw('COUNT(ja.id) as applications_count'));
+            ->select(
+                'jp.id',
+                'jp.job_title',
+                'jp.company_name',
+                'jp.status',
+                'jp.created_at',
+                \Illuminate\Support\Facades\DB::raw('COUNT(ja.id) as applications_count')
+            )
+            ->groupBy(
+                'jp.id',
+                'jp.job_title',
+                'jp.company_name',
+                'jp.status',
+                'jp.created_at'
+            );
     } else {
-        $query->select('jp.*', \Illuminate\Support\Facades\DB::raw('0 as applications_count'));
+        $query->select('jp.id', 'jp.job_title', 'jp.company_name', 'jp.status', 'jp.created_at', \Illuminate\Support\Facades\DB::raw('0 as applications_count'));
     }
 
     $jobs = $query->paginate(12)->withQueryString();
@@ -127,73 +140,100 @@ class JobPostController extends Controller
     // ✅ Store new job
     public function store(Request $request)
 {
+    // Validation (kept simple; adds types where needed)
     $request->validate([
-        'job_title' => 'required|string|max:255',
-        'category' => 'required|string',
-        'job_type' => 'required|string',
-        'country' => 'required|string',
-        'city' => 'required|string',
-        'company_name' => 'required|string',
-        'status' => 'required|string',
+        'job_title'            => 'required|string|max:255',
+        'category'             => 'required|string',
+        'job_type'             => 'required|string',
+        'country'              => 'required|string',
+        'city'                 => 'required|string',
+        'company_name'         => 'required|string',
+        'status'               => 'required|string',
+        'salary_min'           => 'nullable|numeric',
+        'salary_max'           => 'nullable|numeric',
+        'company_website'      => 'nullable|url',
+        'apply_email'          => 'nullable|email',
+        'application_deadline' => 'nullable|date',
+        'preferred_start_date' => 'nullable|date',
+        'posting_duration'     => 'nullable|integer|min:1',
+        'visa_sponsorship'     => 'nullable|boolean',
+        'relocation_assistance'=> 'nullable|boolean',
+        'travel_required'      => 'nullable|in:0,1',
     ]);
 
-    // ✅ Find recruiter for logged-in user
+    // ✅ logged-in recruiter's profile
     $recruiter = Recruiter::where('user_id', auth()->id())->first();
-
     if (!$recruiter) {
         return back()->withErrors(['error' => 'Recruiter profile not found. Please complete recruiter profile first.']);
     }
 
-    JobPost::create([
-        'job_title'       => $request->job_title,
-        'job_reference'   => $request->job_reference,
-        'category'        => $request->category,
-        'sub_category'    => $request->sub_category,
-        'job_type'        => $request->job_type,
-        'work_mode'       => $request->work_mode,
-        'country'         => $request->country,
-        'state'           => $request->state,
-        'city'            => $request->city,
-        'zip'             => $request->zip,
-        'working_hours'   => $request->working_hours,
-        'time_zone'       => $request->time_zone,
-        'salary_min'      => $request->salary_min,
-        'salary_max'      => $request->salary_max,
-        'salary_period'   => $request->salary_period,
-        'benefits'        => $request->benefits,
-        'experience_years'=> $request->experience_years,
-        'education_level' => $request->education_level,
-        'skills'          => $request->skills,
-        'certifications'  => $request->certifications,
-        'languages'       => $request->languages,
-        'summary'         => $request->summary,
-        'responsibilities'=> $request->responsibilities,
-        'deliverables'    => $request->deliverables,
-        'working_conditions'=> $request->working_conditions,
-        'company_name'    => $request->company_name,
-        'company_size'    => $request->company_size,
-        'company_website' => $request->company_website,
-        'industry_sector' => $request->industry_sector,
-        'company_description'=> $request->company_description,
-        'application_deadline'=> $request->application_deadline,
-        'apply_method'    => $request->apply_method,
-        'apply_contact_person'=> $request->apply_contact_person,
-        'apply_email'     => $request->apply_email,
-        'documents_required'=> $request->documents_required,
-        'visa_sponsorship'=> $request->visa_sponsorship,
-        'relocation_assistance'=> $request->relocation_assistance,
-        'preferred_start_date'=> $request->preferred_start_date,
-        'probation_period'=> $request->probation_period,
-        'travel_required'=> $request->travel_required,
-        'visibility'      => $request->visibility,
-        'status'          => $request->status,
-        'posting_duration'=> $request->posting_duration,
-        // ✅ Use recruiter id from recruiter profile
-        'recruiter_id'    => $recruiter->id,
-    ]);
+    // helpers: clean money/ints (handles "200,000" etc.)
+    $toInt = function ($v) {
+        if ($v === null || $v === '') return null;
+        return (int) preg_replace('/[^\d]/', '', (string) $v);
+    };
 
-   // ✅ Redirect to Recruiter Dashboard after success
-    return redirect()->route('recruiters.dashboard')->with('success', 'Job post created successfully.');
+    $job = JobPost::create([
+        'job_title'         => $request->job_title,
+        'job_reference'     => $request->job_reference,
+        'category'          => $request->category,
+        'sub_category'      => $request->sub_category,
+        'job_type'          => $request->job_type,
+        'work_mode'         => $request->work_mode,
+        'country'           => $request->country,
+        'state'             => $request->state,
+        'city'              => $request->city,
+        'zip'               => $request->zip,
+        'working_hours'     => $request->working_hours,
+        'time_zone'         => $request->time_zone,
+
+        'salary_min'        => $toInt($request->salary_min),
+        'salary_max'        => $toInt($request->salary_max),
+        'salary_period'     => $request->salary_period,
+        'benefits'          => $request->benefits,
+
+        'experience_years'  => $request->experience_years !== null ? (int)$request->experience_years : null,
+        'education_level'   => $request->education_level,
+        'skills'            => $request->skills,
+        'certifications'    => $request->certifications,
+        'languages'         => $request->languages,
+
+        'summary'           => $request->summary,
+        'responsibilities'  => $request->responsibilities,
+        'deliverables'      => $request->deliverables,
+        'working_conditions'=> $request->working_conditions,
+
+        'company_name'      => $request->company_name,
+        'company_size'      => $request->company_size,
+        'company_website'   => $request->company_website,
+        'industry_sector'   => $request->industry_sector,
+        'company_description'=> $request->company_description,
+
+        'application_deadline' => $request->application_deadline,
+        'apply_method'         => $request->apply_method,
+        'apply_contact_person' => $request->apply_contact_person,
+        'apply_email'          => $request->apply_email,
+        'documents_required'   => $request->documents_required,
+
+        // ✅ cast checkboxes to 0/1 (never null)
+        'visa_sponsorship'     => $request->boolean('visa_sponsorship') ? 1 : 0,
+        'relocation_assistance'=> $request->boolean('relocation_assistance') ? 1 : 0,
+        'preferred_start_date' => $request->preferred_start_date,
+        'probation_period'     => $request->probation_period,
+        'travel_required'      => (int) $request->input('travel_required', 0),
+
+        'visibility'        => $request->visibility,
+        'status'            => $request->status,
+        'posting_duration'  => (int) $request->input('posting_duration', 30),
+
+        'recruiter_id'      => $recruiter->id,
+    ]);
+    $this->matcherUpsertJobSilently($job);
+
+    return redirect()
+        ->route('recruiters.dashboard')
+        ->with('success', 'Job post created successfully.');
+
 }
 
     // ✅ Show single job
@@ -201,6 +241,7 @@ class JobPostController extends Controller
     {
         $job = JobPost::findOrFail($id);
         return view('jobs.show', compact('job'));
+        //return redirect('/jobs/reports')->with('success', 'View successfully.');
     }
 
     // ✅ Show edit form
@@ -208,6 +249,7 @@ class JobPostController extends Controller
     {
         $job = JobPost::findOrFail($id);
         return view('jobs.edit', compact('job'));
+        
     }
 
     // ✅ Update job
@@ -226,8 +268,10 @@ class JobPostController extends Controller
         ]);
 
         $job->update($data);
+        $this->matcherUpsertJobSilently($job);
 
-        return redirect()->route('jobs.list')->with('success', 'Job updated successfully!');
+        //return redirect()->route('jobs.list')->with('success', 'Job updated successfully!');
+        return redirect('/jobs/reports')->with('success', 'Job updated successfully.');
     }
 
     // ✅ Delete job
@@ -236,7 +280,8 @@ class JobPostController extends Controller
         $job = JobPost::findOrFail($id);
         $job->delete();
 
-        return redirect()->route('jobs.list')->with('success', 'Job deleted!');
+        //return redirect()->route('jobs.list')->with('success', 'Job deleted!');
+        return redirect('/jobs/reports')->with('success', 'Job updated successfully.');
     }
 
     public function applyForm($id)
@@ -346,6 +391,50 @@ public function shortlistCandidate(\Illuminate\Http\Request $request, \App\Model
         'application_id'  => $app->id,
         'status'          => $app->status,
     ]);
+}
+
+public function reports()
+{
+    $jobs = JobPost::orderByDesc('created_at')->get();
+    return view('jobs.reports', compact('jobs'));
+}
+
+public function deactivate($id)
+{
+    $job = JobPost::findOrFail($id);
+    $job->update(['status' => 'Closed']); // ✅ Must match ENUM exactly
+    return back()->with('success', 'Job deactivated successfully.');
+}
+
+public function activate($id)
+{
+    $job = JobPost::findOrFail($id);
+    $job->update(['status' => 'Active']); // ✅ Must match ENUM exactly
+    return back()->with('success', 'Job activated successfully.');
+}
+// --- matcher upsert (safe/no-throw) ---
+private function matcherUpsertJobSilently(\App\Models\JobPost $job): void
+{
+    try {
+        $base = config('services.matcher.url') ?: env('MATCHER_BASE');
+        if (!$base) return;
+
+        $payload = [
+            'job_id'   => 'job-' . (string) $job->id,
+            'title'    => (string) $job->job_title,
+            'skills'   => (string) ($job->skills ?? ''),
+            'country'  => (string) ($job->country ?? ''),
+            'state'    => (string) ($job->state ?? ''),
+            'city'     => (string) ($job->city ?? ''),
+            'status'   => (string) ($job->status ?? ''),
+            'company'  => (string) ($job->company_name ?? ''),
+        ];
+
+        \Illuminate\Support\Facades\Http::timeout(6)
+            ->post(rtrim($base, '/').'/upsert/job', $payload);
+    } catch (\Throwable $__) {
+        // ignore
+    }
 }
 
 }

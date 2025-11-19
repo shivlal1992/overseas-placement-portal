@@ -14,6 +14,7 @@ class JobApplication extends Model
         'user_id',
         'job_id',
         'status',          // submitted / review / interview / rejected / hired
+        'candidate_decision',   // <-- add this
         'resume',
         'passport',
         'certificates',
@@ -44,4 +45,6 @@ class JobApplication extends Model
 {
     return $this->belongsTo(\App\Models\JobPost::class, 'job_id');
 }
+
+
 }

@@ -41,13 +41,14 @@
                     Export Report
                 </button>
 
-                <button class="inline-flex items-center gap-2 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-full shadow">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                        <path d="M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" stroke-linecap="round" stroke-linejoin="round"/>
-                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                    System Settings
-                </button>
+                <a href="#" 
+   class="inline-flex items-center gap-2 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-full shadow">
+  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <path d="M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  Settings
+</a>
             </div>
         </div>
 
@@ -129,45 +130,59 @@
       {{-- Analytics + System Health --}}
 <div class="grid grid-cols-12 gap-8 mb-8">
     <!-- Platform Analytics -->
-    <div class="col-span-12 lg:col-span-8 bg-white p-6 rounded-2xl shadow">
-         <h3 class="font-bold mb-4 flex items-center gap-2">
-            <svg class="w-5 h-5 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-                <path d="M12 20V10M18 20V4M6 20v-6" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            Platform Analytics
-        </h3>
+    <div id="aiMetricsBlock"
+     data-ai-url="{{ $aiMetricsUrl ?? config('services.ai_metrics.url') }}"
+     class="col-span-12 lg:col-span-8 bg-white p-6 rounded-2xl shadow">
+  <h3 class="font-bold mb-4 flex items-center gap-2">
+    <svg class="w-5 h-5 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+      <path d="M12 20V10M18 20V4M6 20v-6" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    Platform Analytics
+  </h3>
+  
 
-        <h3 class=" mb-4 flex items-center gap-2">
-            
-            AI Matching Performance
-        </h3>
-        <div class="grid grid-cols-2 gap-6">
-            <div class="bg-gray-50 p-4 rounded-xl flex flex-col items-center justify-center">
-                <svg class="w-6 h-6 text-green-600 mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-                    <path d="M12 20V10M18 20V4M6 20v-6" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                <div class="text-2xl font-bold text-green-600">96.2%</div>
-                <div class="text-gray-500 text-sm">Match Accuracy</div>
-            </div>
-            <div class="bg-gray-50 p-4 rounded-xl flex flex-col items-center justify-center">
-                <svg class="w-6 h-6 text-blue-600 mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-                    <path d="M12 8v4l3 3" stroke-linecap="round" stroke-linejoin="round"/>
-                    <circle cx="12" cy="12" r="10"/>
-                </svg>
-                <div class="text-2xl font-bold text-blue-600">1.4s</div>
-                <div class="text-gray-500 text-sm">Avg Response Time</div>
-            </div>
-            <div class="bg-gray-50 p-4 rounded-xl flex flex-col items-center justify-center">
-                <svg class="w-6 h-6 text-red-600 mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-                    <path d="M3 12h18M12 3v18" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                <div class="text-2xl font-bold text-red-600">12,456</div>
-                <div class="text-gray-500 text-sm">Matches Generated</div>
-            </div>
-            
-        </div>
+
+  <h3 class="mb-4 flex items-center gap-2">AI Matching Performance</h3>
+
+  <div class="grid grid-cols-2 gap-6">
+    <div class="bg-gray-50 p-4 rounded-xl flex flex-col items-center justify-center">
+      <svg class="w-6 h-6 text-green-600 mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+        <path d="M12 20V10M18 20V4M6 20v-6" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="text-2xl font-bold text-green-600">
+  {{ isset($platform['accuracy_pct']) && $platform['accuracy_pct'] !== null
+      ? number_format((float)$platform['accuracy_pct'], 1) . '%'
+      : '—' }}
+</div>
+      <div class="text-gray-500 text-sm">Match Accuracy</div>
     </div>
 
+    <div class="bg-gray-50 p-4 rounded-xl flex flex-col items-center justify-center">
+      <svg class="w-6 h-6 text-blue-600 mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+        <path d="M12 8v4l3 3" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="12" cy="12" r="10"/>
+      </svg>
+      <div class="text-2xl font-bold text-blue-600">
+  {{ isset($platform['avg_response_sec']) && $platform['avg_response_sec'] !== null
+      ? number_format((float)$platform['avg_response_sec'], 2) . ' s'
+      : '—' }}
+</div>
+      <div class="text-gray-500 text-sm">Avg Response Time</div>
+    </div>
+
+    <div class="bg-gray-50 p-4 rounded-xl flex flex-col items-center justify-center">
+      <svg class="w-6 h-6 text-red-600 mb-2" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+        <path d="M3 12h18M12 3v18" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="text-2xl font-bold text-red-600">
+  {{ isset($platform['matches']) && $platform['matches'] !== null
+      ? number_format((int)$platform['matches'])
+      : '—' }}
+</div>
+      <div class="text-gray-500 text-sm">Matches Generated</div>
+    </div>
+  </div>
+</div>
     <!-- System Health -->
    <div class="col-span-12 lg:col-span-4 bg-white p-6 rounded-2xl shadow">
         <h3 class="font-bold mb-4 flex items-center gap-2">
@@ -178,9 +193,19 @@
             System Health
         </h3>
         <ul class="space-y-3">
-            <li class="flex justify-between"><span>API Response Time</span><span class="text-green-600 font-bold">Excellent</span></li>
+            <li class="flex justify-between">
+  <span>API Response Time</span>
+  <span class="text-green-600 font-bold">
+    {{ $systemHealth['api_response_label'] ?? 'Unknown' }}
+  </span>
+</li>
             <li class="flex justify-between"><span>Database Performance</span><span class="text-green-600 font-bold">Optimal</span></li>
-            <li class="flex justify-between"><span>AI Model Status</span><span class="text-green-600 font-bold">Active</span></li>
+            <li class="flex justify-between">
+  <span>AI Model Status</span>
+  <span class="text-green-600 font-bold">
+    {{ $systemHealth['ai_model_label'] ?? 'Unknown' }}
+  </span>
+</li>
             <li class="flex justify-between"><span>Security Status</span><span class="text-green-600 font-bold">Secure</span></li>
             <li class="flex justify-between"><span>Backup Status</span><span class="text-green-600 font-bold">Current</span></li>
         </ul>
@@ -311,7 +336,10 @@
                                 <path d="M12 5v14M5 12h14" stroke-linecap="round" stroke-linejoin="round"/>
                             </svg>
                         </div>
-                        <div class="text-left">Generate Reports</div>
+                        <div class="text-left"><a href="{{ route('admin.reports') }}" 
+   class="flex items-center gap-3 bg-green-100 hover:bg-green-200 px-4 py-2 rounded-lg font-medium text-green-800">
+   <span class="text-2xl font-bold">+</span> Generate Reports
+</a></div>
                     </div>
                     <svg class="w-4 h-4 text-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
                          fill="none" stroke="currentColor">
@@ -321,22 +349,14 @@
             </li>
 
             <li>
-                <button class="w-full flex items-center justify-between gap-3 bg-gray-50 px-4 py-3 rounded-full">
-                    <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center">
-                            <svg class="w-5 h-5 text-gray-700" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-                                 fill="none" stroke="currentColor" stroke-width="1.4">
-                                <path d="M12 8v4l3 3" stroke-linecap="round" stroke-linejoin="round"/>
-                                <path d="M20.4 15A8 8 0 1 0 7 3.6" stroke-linecap="round" stroke-linejoin="round"/>
-                            </svg>
-                        </div>
-                        <div class="text-left">System Settings</div>
-                    </div>
-                    <svg class="w-4 h-4 text-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-                         fill="none" stroke="currentColor">
-                        <path d="M9 18l6-6-6-6" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
-                </button>
+                <a href="{{ route('admin.grievances') }}" 
+   class="inline-flex items-center gap-2 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-full shadow">
+  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <path d="M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  Grievance Redressal
+</a>
             </li>
 
             <li>
@@ -390,48 +410,63 @@
             Recent System Activity
         </h3>
         <ul class="space-y-4">
+    {{-- ✅ Recruiter Approval --}}
+    @if($recentRecruiter)
+    <li class="flex justify-between items-start">
+        <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
+                <svg class="w-5 h-5 text-green-600" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+                    <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </div>
+            <div>
+                <div class="font-medium">New recruitment agent verified</div>
+                <div class="text-gray-500 text-sm">{{ $recentRecruiter->agency_name }} approved for platform</div>
+            </div>
+        </div>
+        <div class="text-sm text-gray-400">{{ $recentRecruiter->updated_at->diffForHumans() }}</div>
+    </li>
+    @endif
+
+    {{-- ✅ Bulk Candidate Registration --}}
+    @if($bulkCandidate)
+    <li class="flex justify-between items-start">
+        <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center">
+                <svg class="w-5 h-5 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+                    <path d="M3 12h18M3 6h18M3 18h18" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </div>
+            <div>
+                <div class="font-medium">Bulk candidate registration</div>
+                <div class="text-gray-500 text-sm">{{ $bulkCandidate->total }} new candidates added from {{ $bulkCandidate->district }} exchange</div>
+            </div>
+        </div>
+        <div class="text-sm text-gray-400">{{ \Carbon\Carbon::parse($bulkCandidate->latest_time)->diffForHumans() }}</div>
+    </li>
+    @endif
+
             <li class="flex justify-between items-start">
-                <div class="flex items-start gap-3">
-                    <div class="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
-                        <svg class="w-5 h-5 text-green-600" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-                            <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="font-medium">New recruitment agent verified</div>
-                        <div class="text-gray-500 text-sm">TechConnect Solutions approved for platform</div>
-                    </div>
-                </div>
-                <div class="text-sm text-gray-400">2 hours ago</div>
-            </li>
-            <li class="flex justify-between items-start">
-                <div class="flex items-start gap-3">
-                    <div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center">
-                        <svg class="w-5 h-5 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-                            <path d="M3 12h18M3 6h18M3 18h18" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="font-medium">Bulk candidate registration</div>
-                        <div class="text-gray-500 text-sm">247 new candidates added from Kangra exchange</div>
-                    </div>
-                </div>
-                <div class="text-sm text-gray-400">6 hours ago</div>
-            </li>
-            <li class="flex justify-between items-start">
-                <div class="flex items-start gap-3">
-                    <div class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
-                        <svg class="w-5 h-5 text-red-600" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-                            <path d="M12 9v2m0 4h.01" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="font-medium">AI model update deployed</div>
-                        <div class="text-gray-500 text-sm">Matching algorithm improved with +2.3% accuracy</div>
-                    </div>
-                </div>
-                <div class="text-sm text-gray-400">1 day ago</div>
-            </li>
+  <div class="flex items-start gap-3">
+    <div class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
+      <svg class="w-5 h-5 text-red-600" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+        <path d="M12 9v2m0 4h.01" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div>
+      <div class="font-medium">AI model update deployed</div>
+      <div class="text-gray-500 text-sm">
+        Matching accuracy change:
+        <span class="{{ ($aiDelta['delta_pct'] ?? 0) >= 0 ? 'text-green-600' : 'text-red-600' }} font-semibold">
+          {{ $aiDelta['delta_text'] ?? 'n/a' }}
+        </span>
+      </div>
+    </div>
+  </div>
+  <div class="text-sm text-gray-400">
+    {{ $aiDelta['when_human'] ?? '—' }}
+  </div>
+</li>
             <li class="flex justify-between items-start">
                 <div class="flex items-start gap-3">
                     <div class="w-10 h-10 rounded-full bg-yellow-100 flex items-center justify-center">
@@ -449,59 +484,72 @@
         </ul>
     </div>
 
+<div class="col-span-12 lg:col-span-4 bg-white p-6 rounded-2xl shadow">
+    <h3 class="font-bold mb-4">Pending Approvals</h3>
+    <ul class="space-y-3">
+        {{-- Agent Verifications (leave static/dynamic to Laravel dev) --}}
+        <li class="flex items-center justify-between gap-3 bg-yellow-50 px-4 py-3 rounded">
+    <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-yellow-100 flex items-center justify-center">
+            <svg class="w-5 h-5 text-yellow-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <path d="M12 2a7 7 0 0 1 7 7v5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M19 21H5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+        </div>
+        <div>
+            <div class="font-medium">Agent Verifications</div>
+            <div class="text-sm text-gray-500">{{ $pendingApprovals ?? 0 }} pending</div>
 
-               <div class="col-span-12 lg:col-span-4 bg-white p-6 rounded-2xl shadow">
-        <h3 class="font-bold mb-4">Pending Approvals</h3>
-                <ul class="space-y-3">
-                    <li class="flex items-center justify-between gap-3 bg-yellow-50 px-4 py-3 rounded">
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-full bg-yellow-100 flex items-center justify-center">
-                                <svg class="w-5 h-5 text-yellow-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                                    <path d="M12 2a7 7 0 0 1 7 7v5" stroke-linecap="round" stroke-linejoin="round"/>
-                                    <path d="M19 21H5" stroke-linecap="round" stroke-linejoin="round"/>
-                                </svg>
-                            </div>
-                            <div>
-                                <div class="font-medium">Agent Verifications</div>
-                                <div class="text-sm text-gray-500">12 pending</div>
-                            </div>
-                        </div>
-                        <button class="bg-blue-600 text-white px-3 py-1 rounded">Review</button>
-                    </li>
+        </div>
+    </div>
+    <a href="{{ route('admin.verifyAgents') }}" class="bg-blue-600 text-white px-3 py-1 rounded">Review</a>
+</li>
 
-                    <li class="flex items-center justify-between gap-3 bg-blue-50 px-4 py-3 rounded">
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center">
-                                <svg class="w-5 h-5 text-blue-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                                    <path d="M3 7h18" stroke-linecap="round" stroke-linejoin="round"/>
-                                    <path d="M6 7v13" stroke-linecap="round" stroke-linejoin="round"/>
-                                </svg>
-                            </div>
-                            <div>
-                                <div class="font-medium">Employer Applications</div>
-                                <div class="text-sm text-gray-500">8 pending</div>
-                            </div>
-                        </div>
-                        <button class="bg-green-600 text-white px-3 py-1 rounded">Review</button>
-                    </li>
 
-                    <li class="flex items-center justify-between gap-3 bg-red-50 px-4 py-3 rounded">
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
-                                <svg class="w-5 h-5 text-red-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                                    <path d="M12 9v2m0 4h.01" stroke-linecap="round" stroke-linejoin="round"/>
-                                    <path d="M10 3h4l1 5h3l-2 3v6h-10v-6L6 8h3z" stroke-linecap="round" stroke-linejoin="round"/>
-                                </svg>
-                            </div>
-                            <div>
-                                <div class="font-medium">Reported Issues</div>
-                                <div class="text-sm text-gray-500">3 pending</div>
-                            </div>
-                        </div>
-                        <button class="bg-red-600 text-white px-3 py-1 rounded">Urgent</button>
-                    </li>
-                </ul>
+        {{-- Interview Approvals --}}
+        <li class="flex items-center justify-between gap-3 bg-blue-50 px-4 py-3 rounded">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center">
+                    <svg class="w-5 h-5 text-blue-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path d="M12 8v4l3 2" stroke-linecap="round" stroke-linejoin="round"/>
+                        <circle cx="12" cy="12" r="9" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+                <div>
+                    <div class="font-medium">Interview Approvals</div>
+                    <div class="text-sm text-gray-500">
+                        {{ $pendingInterviewCount ?? 0 }} pending
+                    </div>
+                </div>
             </div>
+            <a href="{{ route('admin.interviews.index', ['status' => 'pending']) }}" class="bg-green-600 text-white px-3 py-1 rounded">
+                Review
+            </a>
+        </li>
+
+        {{-- Reported Issues --}}
+        <li class="flex items-center justify-between gap-3 bg-red-50 px-4 py-3 rounded">
+    <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
+            <svg class="w-5 h-5 text-red-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <path d="M12 9v2m0 4h.01" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="12" cy="12" r="9" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+        </div>
+        <div>
+            <div class="font-medium">Reported Issues</div>
+            <div class="text-sm text-gray-500">
+                {{ $reportedIssuesOpen ?? 0 }} open
+            </div>
+        </div>
+    </div>
+    <a href="{{ route('admin.grievances') }}"
+       class="bg-red-600 text-white px-3 py-1 rounded">
+        {{ ($reportedIssuesOpen ?? 0) > 0 ? 'Urgent' : 'All Clear' }}
+    </a>
+</li>
+    </ul>
+</div>
         </div>
 
     </main>
@@ -511,4 +559,36 @@
         @include('layouts.footer')
     </div>
 </div>
+
+//{{--<script>
+//document.addEventListener('DOMContentLoaded', async () => {
+//  const el = document.getElementById('aiMetricsBlock');
+//  if (!el) return;
+  //const url = (el.dataset.aiUrl || '').trim();
+  //if (!url) return;
+
+  //try {
+    //const res = await fetch(url, { method: 'GET' });
+    //if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    //const data = await res.json();
+
+   // const acc = (typeof data.match_accuracy === 'number') ? `${data.match_accuracy.toFixed(1)}%` : '—';
+    //const rt = (typeof data.avg_response_time_s === 'number') ? `${data.avg_response_time_s.toFixed(2)}s` : '—';
+   // const mg = (typeof data.matches_generated === 'number') ? data.matches_generated.toLocaleString() : '—';
+
+    //const accNode = el.querySelector('[data-ai="accuracy"]');
+   // const rtNode = el.querySelector('[data-ai="resp-time"]');
+   // const mgNode = el.querySelector('[data-ai="matches"]');
+   // if (accNode) accNode.textContent = acc;
+   // if (rtNode) rtNode.textContent = rt;
+   // if (mgNode) mgNode.textContent = mg;
+  //} catch (e) {
+   // console.warn('AI metrics fetch failed:', e);
+   // ['accuracy','resp-time','matches'].forEach(k => {
+    //  const n = el.querySelector(`[data-ai="${k}"]`);
+     // if (n) n.textContent = '—';
+   // });
+ // }
+//});
+//</script> --}}
 @endsection

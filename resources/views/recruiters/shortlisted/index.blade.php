@@ -23,6 +23,7 @@
       <label class="block text-sm text-gray-600 mb-1">Job</label>
       <select id="jobSelect" name="job_id" class="w-full border rounded px-3 py-2">
         <option value="">All jobs</option>
+<div class="text-xs text-muted">debug: count={{ $apps ? $apps->count() : 'null' }}</div>
         @foreach($jobs as $j)
           <option value="{{ $j->id }}" @selected((int)$jobId === $j->id)>
             {{ $j->job_title }}
@@ -119,7 +120,7 @@
   })->values();
 @endphp
 
-@section('scripts')
+@push('scripts')
 <script>
   // CSRF / helpers
   function getCookie(name){ const m=document.cookie.match(new RegExp('(?:^|; )'+name.replace(/[-[\]{}()*+?.,\\^$|#\\s]/g,'\\$&')+'=([^;]*)')); return m?decodeURIComponent(m[1]):'' }
@@ -306,4 +307,4 @@
     });
   });
 </script>
-@endsection
+@endpush
